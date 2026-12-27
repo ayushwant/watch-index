@@ -259,7 +259,7 @@ export const DiscoverPage: React.FC = () => {
         </div>
         <div className="rail-fade no-scrollbar flex gap-4 overflow-x-auto pb-2">
           {tightFeatures.map((t) => (
-            <div key={t.uid} className="w-[176px] shrink-0 sm:w-[192px]">
+            <div key={t.uid} className="w-[162px] shrink-0 sm:w-[192px]">
               <TitleCard title={t} variant="poster" onUpdated={() => void load()} />
             </div>
           ))}
@@ -279,7 +279,7 @@ export const DiscoverPage: React.FC = () => {
         </div>
         <div className="rail-fade no-scrollbar flex gap-4 overflow-x-auto pb-2">
           {gemsRail.map((t) => (
-            <div key={t.uid} className="w-[176px] shrink-0 sm:w-[192px]">
+            <div key={t.uid} className="w-[162px] shrink-0 sm:w-[192px]">
               <TitleCard title={t} variant="poster" onUpdated={() => void load()} />
             </div>
           ))}
@@ -299,7 +299,7 @@ export const DiscoverPage: React.FC = () => {
         </div>
         <div className="rail-fade no-scrollbar flex gap-4 overflow-x-auto pb-2">
           {animeRail.map((t) => (
-            <div key={t.uid} className="w-[176px] shrink-0 sm:w-[192px]">
+            <div key={t.uid} className="w-[162px] shrink-0 sm:w-[192px]">
               <TitleCard title={t} variant="poster" onUpdated={() => void load()} />
             </div>
           ))}

@@ -33,7 +33,7 @@ export const ApiStatusStrip: React.FC = () => {
 
   return (
     <footer className="mt-10 border-t border-[var(--outline-variant)] bg-[var(--surface-dim)]">
-      <div className="mx-auto max-w-[1440px] px-4 py-5 md:px-6">
+      <div className="mx-auto max-w-[1440px] px-4 pt-5 pb-24 md:px-6 lg:pb-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <span className="font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--on-surface-variant)]">

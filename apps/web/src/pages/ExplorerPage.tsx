@@ -87,19 +87,20 @@ export const ExplorerPage: React.FC = () => {
     } catch {}
   };
 
-  const applyFilterPatch = useCallback((patch: Partial<FilterAST>) => {
-    setFilter((prev) => {
-      setHistory((h) => [...h.slice(-9), prev]);
-      const next: FilterAST = { ...prev, ...patch };
+  const applyFilterPatch = useCallback(
+    (patch: Partial<FilterAST>) => {
+      const next: FilterAST = { ...filter, ...patch };
       const dsl = formatDsl(next);
+      setHistory((h) => [...h.slice(-9), filter]);
+      setFilter(next);
       setDslDraft(dsl);
       const sp = new URLSearchParams();
       if (dsl) sp.set('q', dsl);
       if (next.sort !== 'weighted') sp.set('sort', next.sort);
       setSearchParams(sp, { replace: true });
-      return next;
-    });
-  }, [setSearchParams]);
+    },
+    [filter, setSearchParams],
+  );
 
   const executeSearch = useCallback(async (activeFilter: FilterAST) => {
     setLoading(true);

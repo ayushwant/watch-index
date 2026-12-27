@@ -24,6 +24,8 @@ interface PosterArtProps {
   >;
   variant?: 'poster' | 'backdrop' | 'compact';
   className?: string;
+  topBadges?: React.ReactNode;
+  showCornerRating?: boolean;
 }
 
 const KIND_LABELS: Record<string, string> = {
@@ -38,7 +40,13 @@ const KIND_LABELS: Record<string, string> = {
   music_video: 'VIDEO',
 };
 
-export const PosterArt: React.FC<PosterArtProps> = ({ title, variant = 'poster', className = '' }) => {
+export const PosterArt: React.FC<PosterArtProps> = ({
+  title,
+  variant = 'poster',
+  className = '',
+  topBadges,
+  showCornerRating = false,
+}) => {
   const { archivalPlatesOnly } = useApp();
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -76,6 +84,16 @@ export const PosterArt: React.FC<PosterArtProps> = ({ title, variant = 'poster',
           onError={() => setImgFailed(true)}
           className={`h-full w-full object-cover transition-transform duration-300 ${title.isBw ? 'grayscale contrast-110' : ''}`}
         />
+        {topBadges && (
+          <div className="pointer-events-none absolute left-1.5 top-1.5 flex flex-wrap gap-1">
+            {topBadges}
+          </div>
+        )}
+        {showCornerRating && title.imdbRating && (
+          <div className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-dim)]/95 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-[var(--primary-text)]">
+            {title.imdbRating.toFixed(1)}
+          </div>
+        )}
         {variant === 'backdrop' && (
           <div
             className="pointer-events-none absolute inset-0"
@@ -99,13 +117,19 @@ export const PosterArt: React.FC<PosterArtProps> = ({ title, variant = 'poster',
           'repeating-linear-gradient(0deg, transparent, transparent 23px, rgba(128,128,128,0.06) 24px)',
       }}
     >
-      {/* Top archival corner marks */}
-      <div className={`flex items-center justify-between border-b border-[var(--outline-variant)] ${variant === 'compact' ? 'px-1.5 py-1' : 'px-3 py-2'}`}>
-        <span className="font-mono-num text-[9px] tracking-[0.14em] uppercase text-[var(--primary-text)]">
-          {variant === 'compact' ? (title.releaseYear ?? '—') : tagLabel}
-        </span>
+      {/* Top archival corner marks — inline badges cleanly replace label with zero overlap */}
+      <div className={`flex items-center justify-between gap-1.5 border-b border-[var(--outline-variant)] ${variant === 'compact' ? 'px-1.5 py-1' : 'px-2.5 py-2'}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          {topBadges ? (
+            topBadges
+          ) : (
+            <span className="font-mono-num text-[9px] tracking-[0.14em] uppercase text-[var(--primary-text)]">
+              {variant === 'compact' ? (title.releaseYear ?? '—') : tagLabel}
+            </span>
+          )}
+        </div>
         {variant !== 'compact' && (
-          <span className="font-mono-num text-[10px] text-[var(--on-surface-variant)]">
+          <span className="shrink-0 font-mono-num text-[10px] text-[var(--on-surface-variant)]">
             {title.releaseYear ?? '—'} · {(title.originalLanguage ?? '—').toUpperCase()}
           </span>
         )}

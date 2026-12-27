@@ -129,8 +129,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </div>
       </header>
 
-      {/* Main viewport with bottom clearance for mobile sticky bar */}
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 pb-24 md:px-6 lg:pb-8">
+      {/* Main viewport (footer carries mobile bottom-nav clearance) */}
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:pb-8">
         {children}
       </main>
 

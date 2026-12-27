@@ -108,36 +108,31 @@ export const TitleCard: React.FC<TitleCardProps> = ({ title, variant = 'poster',
     );
   }
 
+  const topBadges =
+    title.isAdult || title.categoryTags.includes('anime') || (title.hiddenGemScore ?? 0) >= 65 ? (
+      <>
+        {title.isAdult && (
+          <span className="rounded-[2px] bg-[var(--error)] px-1.5 py-0.5 font-mono-num text-[9px] font-semibold uppercase text-black">
+            isAdult=1
+          </span>
+        )}
+        {title.categoryTags.includes('anime') && (
+          <span className="rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-dim)]/90 px-1.5 py-0.5 font-mono-num text-[9px] uppercase text-[var(--on-surface)]">
+            Anime
+          </span>
+        )}
+        {(title.hiddenGemScore ?? 0) >= 65 && (
+          <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--primary)] bg-[var(--surface-dim)]/90 px-1.5 py-0.5 font-mono-num text-[9px] text-[var(--primary-text)]">
+            <Sparkles className="h-2.5 w-2.5" /> Gem
+          </span>
+        )}
+      </>
+    ) : undefined;
+
   return (
     <article className="group flex flex-col">
       <Link to={`/title/${title.uid}`} className="block">
-        <div className="relative">
-          <PosterArt title={title} variant="poster" />
-          {/* Top-left subtle badge */}
-          <div className="pointer-events-none absolute left-1.5 top-1.5 flex flex-wrap gap-1">
-            {title.isAdult && (
-              <span className="rounded-[2px] bg-[var(--error)] px-1.5 py-0.5 font-mono-num text-[9px] font-semibold uppercase text-black">
-                isAdult=1
-              </span>
-            )}
-            {title.categoryTags.includes('anime') && (
-              <span className="rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-dim)]/90 px-1.5 py-0.5 font-mono-num text-[9px] uppercase text-[var(--on-surface)]">
-                Anime
-              </span>
-            )}
-            {(title.hiddenGemScore ?? 0) >= 65 && (
-              <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--primary)] bg-[var(--surface-dim)]/90 px-1.5 py-0.5 font-mono-num text-[9px] text-[var(--primary-text)]">
-                <Sparkles className="h-2.5 w-2.5" /> Gem
-              </span>
-            )}
-          </div>
-          {/* Bottom-right score badge */}
-          {title.imdbRating && (
-            <div className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-dim)]/95 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-[var(--primary-text)]">
-              {title.imdbRating.toFixed(1)}
-            </div>
-          )}
-        </div>
+        <PosterArt title={title} variant="poster" topBadges={topBadges} showCornerRating />
       </Link>
 
       <div className="mt-2 flex flex-1 flex-col justify-between">
