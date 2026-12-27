@@ -771,6 +771,18 @@ def push_titles_bulk(turso: TursoHttpClient, records: Sequence[Dict[str, Any]], 
         print(f"[turso] Upserted titles: {total:,} / {total:,}")
 
 
+def build_credits_insert_sql(row_count: int) -> str:
+    ph = ", ".join(["(?, ?, ?, ?, ?)"] * row_count)
+    return f"""
+        WITH v(imdb_id, pname, role, char_name, billing) AS (VALUES {ph})
+        INSERT OR IGNORE INTO title_credits (uid, person_id, role, character_name, billing_order)
+        SELECT t.uid, p.person_id, v.role, v.char_name, v.billing
+        FROM v
+        JOIN titles t ON t.imdb_id = v.imdb_id
+        JOIN people p ON p.name = v.pname
+    """
+
+
 def push_credits_bulk(turso: TursoHttpClient, credits: Sequence[Dict[str, Any]]) -> None:
     if not credits:
         return
@@ -803,14 +815,7 @@ def push_credits_bulk(turso: TursoHttpClient, credits: Sequence[Dict[str, Any]])
     total = len(credits)
     for i in range(0, total, 50):
         chunk = credits[i : i + 50]
-        ph = ", ".join(["(?, ?, ?, ?, ?)"] * len(chunk))
-        sql = f"""
-            INSERT OR IGNORE INTO title_credits (uid, person_id, role, character_name, billing_order)
-            SELECT t.uid, p.person_id, v.role, v.char_name, v.billing
-            FROM (VALUES {ph}) AS v(imdb_id, pname, role, char_name, billing)
-            JOIN titles t ON t.imdb_id = v.imdb_id
-            JOIN people p ON p.name = v.pname
-        """
+        sql = build_credits_insert_sql(len(chunk))
         args = []
         for cr in chunk:
             args.extend([cr["imdb_id"], cr["name"], cr["role"], cr["character_name"], cr["billing_order"]])
