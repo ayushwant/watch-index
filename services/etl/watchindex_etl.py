@@ -869,7 +869,6 @@ def enrich_tmdb_metadata(
                   poster_path, backdrop_path, anilist_cover_url, original_language
            FROM titles
            WHERE (original_language IS NULL AND imdb_id IS NOT NULL)
-              OR (poster_path IS NULL AND imdb_id IS NOT NULL)
               OR (anilist_id IS NOT NULL AND anilist_cover_url IS NULL)
            ORDER BY imdb_votes DESC
            LIMIT ?""",

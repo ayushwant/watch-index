@@ -11,8 +11,16 @@ import type {
   WatchStatus,
 } from '@watchindex/shared';
 
+const PROD_DEFAULT_API = 'https://watchindex-api.watchindex-api.workers.dev/api/v1';
+const isBrowserLocal =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 const rawApiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
-const API_BASE = rawApiBase ? rawApiBase.replace(/\/$/, '') : '/api/v1';
+const API_BASE = rawApiBase
+  ? rawApiBase.replace(/\/$/, '')
+  : isBrowserLocal
+    ? '/api/v1'
+    : PROD_DEFAULT_API;
 
 // Dev-only profile switcher header (ignored in production behind Cloudflare Zero Trust Access)
 export function getActiveDevEmail(): string | null {

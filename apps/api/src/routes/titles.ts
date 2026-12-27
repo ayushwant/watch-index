@@ -162,25 +162,54 @@ titleRoutes.get('/people', async (c) => {
   const db = c.get('db');
   const q = (c.req.query('q') ?? '').trim();
   const role = (c.req.query('role') ?? '').trim().toLowerCase();
-  const args: Array<string> = [`%${q}%`];
-  const roleSql = role && role !== 'any' ? 'AND LOWER(tc.role) = ?' : '';
-  if (roleSql) args.push(role);
 
-  const res = await db.execute({
-    sql: `SELECT p.person_id, p.name,
-                 GROUP_CONCAT(DISTINCT tc.role) AS roles,
-                 COUNT(DISTINCT tc.uid) AS title_count,
-                 ROUND(AVG(t.imdb_rating), 2) AS avg_rating,
-                 MAX(t.release_year) AS latest_year
-          FROM people p
-          JOIN title_credits tc ON tc.person_id = p.person_id
-          JOIN titles t ON t.uid = tc.uid AND t.is_adult = 0
-          WHERE LOWER(p.name) LIKE LOWER(?) ${roleSql}
-          GROUP BY p.person_id
-          ORDER BY title_count DESC, avg_rating DESC, p.name ASC
-          LIMIT 60`,
-    args,
-  });
+  let res;
+  if (!q) {
+    // Fast path for unfiltered /people on 900k+ credits: rank top 60 person_ids before joining names/titles
+    const roleFilter = role && role !== 'any' ? 'WHERE tc.role = ?' : '';
+    const args: Array<string> = role && role !== 'any' ? [role] : [];
+    res = await db.execute({
+      sql: `WITH top_people AS (
+              SELECT tc.person_id,
+                     GROUP_CONCAT(DISTINCT tc.role) AS roles,
+                     COUNT(DISTINCT tc.uid) AS title_count
+              FROM title_credits tc
+              ${roleFilter}
+              GROUP BY tc.person_id
+              ORDER BY title_count DESC
+              LIMIT 60
+            )
+            SELECT p.person_id, p.name, tp.roles, tp.title_count,
+                   ROUND(AVG(t.imdb_rating), 2) AS avg_rating,
+                   MAX(t.release_year) AS latest_year
+            FROM top_people tp
+            JOIN people p ON p.person_id = tp.person_id
+            JOIN title_credits tc2 ON tc2.person_id = tp.person_id
+            JOIN titles t ON t.uid = tc2.uid AND t.is_adult = 0
+            GROUP BY p.person_id
+            ORDER BY tp.title_count DESC, avg_rating DESC, p.name ASC`,
+      args,
+    });
+  } else {
+    const args: Array<string> = [`%${q}%`];
+    const roleSql = role && role !== 'any' ? 'AND tc.role = ?' : '';
+    if (roleSql) args.push(role);
+    res = await db.execute({
+      sql: `SELECT p.person_id, p.name,
+                   GROUP_CONCAT(DISTINCT tc.role) AS roles,
+                   COUNT(DISTINCT tc.uid) AS title_count,
+                   ROUND(AVG(t.imdb_rating), 2) AS avg_rating,
+                   MAX(t.release_year) AS latest_year
+            FROM people p
+            JOIN title_credits tc ON tc.person_id = p.person_id
+            JOIN titles t ON t.uid = tc.uid AND t.is_adult = 0
+            WHERE LOWER(p.name) LIKE LOWER(?) ${roleSql}
+            GROUP BY p.person_id
+            ORDER BY title_count DESC, avg_rating DESC, p.name ASC
+            LIMIT 60`,
+      args,
+    });
+  }
 
   return c.json({
     people: res.rows.map((r) => ({
