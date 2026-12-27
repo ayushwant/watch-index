@@ -1,0 +1,60 @@
+# WatchIndex Subgenre & Vibe Taxonomy Map
+# Maps IMDb genres, TMDB keywords, and AniList tags into clean curated subgenres.
+
+combo_rules:
+  - subgenre: "Rom-Com"
+    require_genres: ["Comedy", "Romance"]
+  - subgenre: "Neo-Noir"
+    require_genres: ["Crime", "Thriller"]
+    keywords: ["noir", "detective", "neon", "neo-noir", "femme fatale", "corruption"]
+  - subgenre: "Psychological"
+    require_genres: ["Thriller"]
+    keywords: ["psychological", "mind", "memory", "hypnosis", "identity", "obsession"]
+  - subgenre: "Whodunit"
+    require_genres: ["Mystery"]
+    keywords: ["murder mystery", "whodunit", "investigation", "locked room", "detective"]
+
+keyword_rules:
+  "Slow Burn": ["slow burn", "meditative", "restraint", "longing", "atmospheric", "minimalist"]
+  "Time Loop": ["time loop", "time travel", "temporal", "groundhog"]
+  "Dystopian": ["dystopia", "dystopian", "totalitarian", "surveillance", "post-apocalyptic"]
+  "Cozy": ["cozy", "heartwarming", "found family", "comfort", "slice of life", "healing"]
+  "Satire": ["satire", "dark comedy", "social commentary", "absurd", "parody"]
+  "Surreal": ["surreal", "dream", "lynchian", "psychedelic", "hallucination"]
+  "Period Piece": ["period drama", "historical", "1960s", "1950s", "victorian", "samurai", "medieval"]
+  "Visual Feast": ["cinematography", "visual", "baroque", "neon", "widescreen"]
+  "Indie": ["independent film", "mumblecore", "festival", "coming of age"]
+  "Slice of Life": ["slice of life", "everyday", "workplace", "school"]
+
+# Pacing / Tone heuristic deltas (base 50, clamped 0..100)
+pacing_deltas:
+  Action: 18
+  Thriller: 14
+  Adventure: 10
+  Comedy: 6
+  Sci-Fi: 5
+  Crime: 4
+  Horror: 6
+  Drama: -12
+  Romance: -8
+  History: -10
+  "Slow Burn": -22
+  "Slice of Life": -16
+  Kinetic: 20
+
+tone_deltas:
+  Horror: 28
+  Crime: 16
+  Thriller: 14
+  War: 22
+  Drama: 8
+  Mystery: 10
+  "Neo-Noir": 18
+  Psychological: 16
+  Dystopian: 18
+  Comedy: -22
+  Romance: -10
+  Family: -24
+  Animation: -6
+  Cozy: -20
+  "Rom-Com": -18
