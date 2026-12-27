@@ -8,6 +8,7 @@ export interface Env {
   GH_REPO?: string;
   GH_DISPATCH_TOKEN?: string;
   DEFAULT_COUNTRY?: string;
+  PUBLIC_SHARED_MODE?: string;
   DEV_USER_EMAIL?: string;
   SNAPSHOT_VERSION?: string;
 }

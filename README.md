@@ -4,6 +4,11 @@ A private, **\$0/month card-free 24/7 cloud** discovery, filtering, and househol
 
 > **Not a media player / NAS streamer.** WatchIndex strictly indexes rich free metadata and regional watch availability (**default: `IN` / India**).
 
+## Live Deployment (Shared URL Mode)
+- **Web App (Cloudflare Pages):** https://watch-index.pages.dev
+- **API Worker (Cloudflare Workers):** https://watchindex-api.watchindex-api.workers.dev
+- **Shared URL Mode (`PUBLIC_SHARED_MODE = "true"`):** Friends can open the URL with no login/email allowlist. Each browser stores a lightweight `X-Guest-Profile-Id` so theme mode, color palette, `Load Poster Images`, region, lists, and watch logs stay isolated per visitor (`role: 'member'`). Admin sync remains blocked (`403`) for guests.
+
 ## Locked Architecture (`Option B`)
 
 | Layer | Technology | Free Tier |

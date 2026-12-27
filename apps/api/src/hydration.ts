@@ -23,36 +23,39 @@ export async function hydrateTitleSummaries(
   const ph = uids.map(() => '?').join(', ');
   const uidArgs: InValue[] = uids;
 
-  const [certsRes, provRes, credRes, compRes, awardsRes, statesRes] = await Promise.all([
-    db.execute({
-      sql: `SELECT uid, cert FROM title_certs WHERE country = ? AND uid IN (${ph})`,
-      args: [country, ...uidArgs],
-    }),
-    db.execute({
-      sql: `SELECT uid, provider_name, mode FROM title_providers WHERE country = ? AND uid IN (${ph})`,
-      args: [country, ...uidArgs],
-    }),
-    db.execute({
-      sql: `SELECT tc.uid, p.name, tc.role, tc.billing_order
-            FROM title_credits tc
-            JOIN people p ON p.person_id = tc.person_id
-            WHERE tc.uid IN (${ph}) AND tc.role IN ('director', 'creator', 'writer', 'actor', 'voice_actor')
-            ORDER BY CASE tc.role WHEN 'director' THEN 1 WHEN 'creator' THEN 2 WHEN 'writer' THEN 3 ELSE 4 END, tc.billing_order ASC`,
-      args: uidArgs,
-    }),
-    db.execute({
-      sql: `SELECT tc.uid, c.name FROM title_companies tc JOIN companies c ON c.company_id = tc.company_id WHERE c.company_type = 'studio' AND tc.uid IN (${ph})`,
-      args: uidArgs,
-    }),
-    db.execute({
-      sql: `SELECT DISTINCT uid, body, result FROM title_awards WHERE uid IN (${ph})`,
-      args: uidArgs,
-    }),
-    db.execute({
-      sql: `SELECT uid, user_id, status, rating, is_favorite, progress_ep, note, updated_at FROM user_title_state WHERE uid IN (${ph})`,
-      args: uidArgs,
-    }),
-  ]);
+  const [certsRes, provRes, credRes, compRes, awardsRes, statesRes] = await db.batch(
+    [
+      {
+        sql: `SELECT uid, cert FROM title_certs WHERE country = ? AND uid IN (${ph})`,
+        args: [country, ...uidArgs],
+      },
+      {
+        sql: `SELECT uid, provider_name, mode FROM title_providers WHERE country = ? AND uid IN (${ph})`,
+        args: [country, ...uidArgs],
+      },
+      {
+        sql: `SELECT tc.uid, p.name, tc.role, tc.billing_order
+              FROM title_credits tc
+              JOIN people p ON p.person_id = tc.person_id
+              WHERE tc.uid IN (${ph}) AND tc.role IN ('director', 'creator', 'writer', 'actor', 'voice_actor')
+              ORDER BY CASE tc.role WHEN 'director' THEN 1 WHEN 'creator' THEN 2 WHEN 'writer' THEN 3 ELSE 4 END, tc.billing_order ASC`,
+        args: uidArgs,
+      },
+      {
+        sql: `SELECT tc.uid, c.name FROM title_companies tc JOIN companies c ON c.company_id = tc.company_id WHERE c.company_type = 'studio' AND tc.uid IN (${ph})`,
+        args: uidArgs,
+      },
+      {
+        sql: `SELECT DISTINCT uid, body, result FROM title_awards WHERE uid IN (${ph})`,
+        args: uidArgs,
+      },
+      {
+        sql: `SELECT uid, user_id, status, rating, is_favorite, progress_ep, note, updated_at FROM user_title_state WHERE uid IN (${ph})`,
+        args: uidArgs,
+      },
+    ],
+    'read',
+  );
 
   const certMap = new Map<number, string>();
   for (const r of certsRes.rows) {

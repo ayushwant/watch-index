@@ -42,9 +42,18 @@ export function rowToUserProfile(row: Record<string, unknown>): UserProfile {
   };
 }
 
+function sanitizeGuestId(raw: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return cleaned.length >= 4 && cleaned.length <= 36 ? cleaned : null;
+}
+
 /**
- * Resolves the authenticated household user via Cloudflare Zero Trust Access header.
- * Falls back to DEV_USER_EMAIL strictly for local development hosts.
+ * Resolves the household user:
+ * 1) Cloudflare Zero Trust Access header (`cf-access-authenticated-user-email`) when enabled
+ * 2) Localhost dev override (`x-dev-user-email` / `DEV_USER_EMAIL`)
+ * 3) Shared URL mode (`PUBLIC_SHARED_MODE = "true"`): per-browser guest profile with `member` role
+ *    so friends can browse and save independent theme/palette/watch logs without email OTP.
  */
 export async function resolveHouseholdUser(
   db: Client,
@@ -57,8 +66,17 @@ export async function resolveHouseholdUser(
   const isLocal = host === 'localhost' || host === '127.0.0.1';
   const devOverride = isLocal ? headers.get('x-dev-user-email')?.trim().toLowerCase() : undefined;
   const fallbackDev = isLocal ? (env.DEV_USER_EMAIL ?? 'maya@watchindex.local').toLowerCase() : undefined;
+  const sharedEnabled = String(env.PUBLIC_SHARED_MODE ?? '').toLowerCase() === 'true';
 
-  const email = accessEmail || devOverride || fallbackDev;
+  let email = accessEmail || devOverride || fallbackDev;
+  let isSharedGuest = false;
+
+  if (!email && sharedEnabled) {
+    const guestId = sanitizeGuestId(headers.get('x-guest-profile-id'));
+    email = guestId ? `guest-${guestId}@guest.watchindex.local` : 'guest@guest.watchindex.local';
+    isSharedGuest = true;
+  }
+
   if (!email) {
     throw new Error('UNAUTHENTICATED');
   }
@@ -72,10 +90,10 @@ export async function resolveHouseholdUser(
     return rowToUserProfile(existing.rows[0] as unknown as Record<string, unknown>);
   }
 
-  // First-time invited household member: create their profile with Screening Room defaults
+  // First-time household member or shared-URL guest profile
   const userId = slugIdFromEmail(email);
-  const displayName = defaultNameFromEmail(email);
-  const role = isAdminEmail(email, env) ? 'admin' : 'member';
+  const displayName = isSharedGuest ? 'Guest' : defaultNameFromEmail(email);
+  const role = isSharedGuest ? 'member' : isAdminEmail(email, env) ? 'admin' : 'member';
   const defaultCountry = CountryCodeSchema.safeParse(env.DEFAULT_COUNTRY ?? 'IN').success
     ? (env.DEFAULT_COUNTRY ?? 'IN')
     : 'IN';

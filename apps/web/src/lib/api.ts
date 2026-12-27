@@ -11,7 +11,8 @@ import type {
   WatchStatus,
 } from '@watchindex/shared';
 
-const API_BASE = '/api/v1';
+const rawApiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
+const API_BASE = rawApiBase ? rawApiBase.replace(/\/$/, '') : '/api/v1';
 
 // Dev-only profile switcher header (ignored in production behind Cloudflare Zero Trust Access)
 export function getActiveDevEmail(): string | null {
@@ -31,14 +32,31 @@ export function setActiveDevEmail(email: string | null) {
   }
 }
 
+function getOrCreateGuestProfileId(): string | null {
+  try {
+    let id = localStorage.getItem('wi_guest_id');
+    if (!id) {
+      id = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('wi_guest_id', id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers ?? {});
   if (init?.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
+  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   const devEmail = getActiveDevEmail();
-  if (devEmail && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+  if (devEmail && isLocal) {
     headers.set('X-Dev-User-Email', devEmail);
+  } else if (!isLocal) {
+    const guestId = getOrCreateGuestProfileId();
+    if (guestId) headers.set('X-Guest-Profile-Id', guestId);
   }
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {

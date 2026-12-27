@@ -31,20 +31,23 @@ searchRoutes.post('/search', async (c) => {
   const householdSize = await loadHouseholdSize(db);
   const built = buildFilterQuery(ast, user.userId, householdSize);
 
-  const [countRes, rowsRes, facetsRes] = await Promise.all([
-    db.execute({
-      sql: `SELECT COUNT(*) AS total FROM titles t ${built.whereSql}`,
-      args: built.args,
-    }),
-    db.execute({
-      sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
-      args: [...built.args, built.limit, built.offset],
-    }),
-    db.execute({
-      sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
-      args: [ast.includeAdult ? 1 : 0],
-    }),
-  ]);
+  const [countRes, rowsRes, facetsRes] = await db.batch(
+    [
+      {
+        sql: `SELECT COUNT(*) AS total FROM titles t ${built.whereSql}`,
+        args: built.args,
+      },
+      {
+        sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
+        args: [...built.args, built.limit, built.offset],
+      },
+      {
+        sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
+        args: [ast.includeAdult ? 1 : 0],
+      },
+    ],
+    'read',
+  );
 
   const hits = await hydrateTitleSummaries(
     db,
