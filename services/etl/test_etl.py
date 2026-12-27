@@ -32,29 +32,82 @@ class TestWatchIndexEtl(unittest.TestCase):
         self.assertLess(tone, 40)
         self.assertGreaterEqual(pacing, 5)
 
-    def test_principal_cap_keeps_core_crew_and_top_12_cast(self) -> None:
+    def test_principal_cap_and_character_parser(self) -> None:
         self.assertTrue(etl.should_keep_principal("director", 99))
         self.assertTrue(etl.should_keep_principal("composer", 50))
         self.assertTrue(etl.should_keep_principal("actor", 12))
         self.assertFalse(etl.should_keep_principal("actor", 13))
+        self.assertEqual(etl.normalize_credit_role("actress"), "actor")
+        self.assertIsNone(etl.normalize_credit_role("producer"))
+        self.assertEqual(etl.parse_character_name('["Chow Mo-wan"]'), "Chow Mo-wan")
+        self.assertIsNone(etl.parse_character_name("\\N"))
 
     def test_tmdb_append_to_response_uses_literal_slash(self) -> None:
-        url = etl.build_tmdb_detail_url("movie", 843, "KEY")
-        self.assertIn("watch/providers", url)
-        self.assertNotIn("watch%2Fproviders", url)
+        m_url = etl.build_tmdb_detail_url("movie", 843, "KEY")
+        t_url = etl.build_tmdb_detail_url("tv", 209867, "KEY")
+        self.assertIn("watch/providers", m_url)
+        self.assertNotIn("watch%2Fproviders", m_url)
+        self.assertIn("release_dates", m_url)
+        self.assertIn("content_ratings", t_url)
 
-    def test_extracts_tmdb_and_anilist_image_urls(self) -> None:
-        p, b = etl.extract_tmdb_image_paths({"poster_path": "/abc.jpg", "backdrop_path": "/xyz.jpg"})
-        self.assertEqual(p, "/abc.jpg")
-        self.assertEqual(b, "/xyz.jpg")
-        self.assertEqual(etl.extract_tmdb_image_paths({"poster_path": "bad"}), (None, None))
+    def test_extracts_full_tmdb_enrichment_and_anime_detection(self) -> None:
+        rules = etl.load_subgenre_rules(pathlib.Path(__file__).resolve().parent / "subgenre_map.yaml")
+        payload = {
+            "id": 843,
+            "poster_path": "/abc.jpg",
+            "backdrop_path": "/xyz.jpg",
+            "original_language": "cn",
+            "origin_country": ["HK"],
+            "overview": "Two neighbors in 1962 Hong Kong.",
+            "release_date": "2000-09-29",
+            "status": "Released",
+            "vote_average": 8.1,
+            "budget": 5000000,
+            "revenue": 15000000,
+            "keywords": {"keywords": [{"name": "longing"}, {"name": "slow burn"}]},
+            "production_companies": [{"name": "Jet Tone Films"}],
+            "watch/providers": {
+                "results": {
+                    "IN": {"flatrate": [{"provider_name": "MUBI"}]},
+                    "US": {"flatrate": [{"provider_name": "Max"}]},
+                }
+            },
+            "release_dates": {
+                "results": [
+                    {"iso_3166_1": "IN", "release_dates": [{"certification": "U/A"}]},
+                    {"iso_3166_1": "US", "release_dates": [{"certification": "PG"}]},
+                ]
+            },
+        }
+        enr = etl.extract_tmdb_enrichment(payload, is_tv=False, existing_genres=["Drama", "Romance"], rules=rules)
+        self.assertEqual(enr["original_language"], "cn")
+        self.assertEqual(enr["roi_ratio"], 3.0)
+        self.assertIn(("IN", "MUBI", "flatrate"), enr["providers"])
+        self.assertIn(("IN", "U/A"), enr["certs"])
+        self.assertIn("Slow Burn", enr["subgenres"])
+        self.assertEqual(enr["studios"], ["Jet Tone Films"])
+
+        # Japanese animation routes to anime category
+        anime_cats = etl.derive_category_tags(["Animation", "Fantasy"], ["JP"], is_tv=True)
+        self.assertEqual(anime_cats, ["anime"])
+
+        # AniList cover parser
         cover = etl.parse_anilist_cover_url(
             {"data": {"Media": {"coverImage": {"large": "https://s4.anilist.co/file/cover.jpg"}}}}
         )
         self.assertEqual(cover, "https://s4.anilist.co/file/cover.jpg")
 
+    def test_build_facet_count_statements_covers_both_adult_modes(self) -> None:
+        stmts = etl.build_facet_count_statements()
+        self.assertEqual(stmts[0][0], "DELETE FROM facet_counts")
+        args_seen = {s[1][0] for s in stmts[1:]}
+        self.assertEqual(args_seen, {0, 1})
+        joined_sql = "\n".join(s[0] for s in stmts)
+        for key in ("kind", "category", "genre", "subgenre", "language", "country", "provider_", "cert_", "award", "studio"):
+            self.assertIn(key, joined_sql)
+
     def test_safety_gates_block_oversized_and_big_drops(self) -> None:
-        ok, errs = etl.check_safety_gates(450000, 460000, 3100.0)
+        ok, errs = etl.check_safety_gates(100000, 90000, 600.0)
         self.assertTrue(ok, errs)
         ok_big, errs_big = etl.check_safety_gates(700000, 460000, 4500.0)
         self.assertFalse(ok_big)

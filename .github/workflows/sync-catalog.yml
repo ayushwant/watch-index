@@ -6,16 +6,20 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Sync mode (probe-only, enrich-images, or full-imdb)'
+        description: 'Sync mode (probe-only, enrich-tmdb, or full-imdb)'
         required: false
         default: 'full-imdb'
         type: choice
         options:
           - full-imdb
-          - enrich-images
+          - enrich-tmdb
           - probe-only
       min_votes:
         description: 'Minimum IMDb vote threshold'
+        required: false
+        default: '1000'
+      enrich_limit:
+        description: 'Max titles to enrich from TMDB (+ IN providers/certs/lang/posters)'
         required: false
         default: '1000'
 
@@ -25,7 +29,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -43,7 +47,7 @@ jobs:
       - name: Run ETL unit tests
         run: python -m unittest services/etl/test_etl.py
 
-      - name: Run WatchIndex weekly sync
+      - name: Run WatchIndex sync
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
@@ -52,8 +56,8 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.mode }}" = "probe-only" ]; then
             python services/etl/watchindex_etl.py --probe-sources --push-turso
-          elif [ "${{ github.event.inputs.mode }}" = "enrich-images" ]; then
-            python services/etl/watchindex_etl.py --enrich-images --enrich-limit 1000 --push-turso
+          elif [ "${{ github.event.inputs.mode }}" = "enrich-tmdb" ]; then
+            python services/etl/watchindex_etl.py --enrich-tmdb --enrich-limit "${{ github.event.inputs.enrich_limit || '1500' }}" --recompute-facets --push-turso
           else
-            python services/etl/watchindex_etl.py --download-imdb --probe-sources --enrich-images --enrich-limit 500 --push-turso --min-votes "${{ github.event.inputs.min_votes || '1000' }}"
+            python services/etl/watchindex_etl.py --download-imdb --include-credits --probe-sources --enrich-tmdb --enrich-limit "${{ github.event.inputs.enrich_limit || '1000' }}" --recompute-facets --push-turso --min-votes "${{ github.event.inputs.min_votes || '1000' }}"
           fi
