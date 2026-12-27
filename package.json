@@ -1,0 +1,22 @@
+{
+  "name": "watch-index",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "npm run build -w @watchindex/shared && npm run build -w @watchindex/api && npm run build -w @watchindex/web",
+    "typecheck": "npm run typecheck -w @watchindex/shared && npm run typecheck -w @watchindex/api && npm run typecheck -w @watchindex/web",
+    "test": "npm run test -w @watchindex/shared && npm run test -w @watchindex/api",
+    "dev:api": "npm run dev -w @watchindex/api",
+    "dev:web": "npm run dev -w @watchindex/web",
+    "seed": "npm run seed -w @watchindex/api"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}
