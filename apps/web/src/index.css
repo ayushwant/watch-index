@@ -1,0 +1,193 @@
+@import "tailwindcss";
+
+:root {
+  --surface: #171512;
+  --surface-dim: #12100E;
+  --surface-low: #1E1B18;
+  --surface-container: #24201C;
+  --surface-high: #2E2924;
+  --surface-highest: #3A342E;
+  --on-surface: #F3ECE0;
+  --on-surface-variant: #BCA7A0;
+  --outline: #8C7D72;
+  --outline-variant: #3D3630;
+  --primary: #FF773F;
+  --on-primary: #171512;
+  --primary-text: #FF9163;
+  --primary-soft: rgba(255, 119, 63, 0.14);
+  --success: #6CD4B0;
+  --warning: #F2B05E;
+  --error: #FFB4AB;
+  --error-soft: rgba(186, 26, 26, 0.28);
+
+  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--surface);
+  color: var(--on-surface);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100vh;
+}
+
+.font-display {
+  font-family: var(--font-serif);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Archival hairlines and zero-shadow surface hierarchy */
+.panel {
+  background-color: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: 3px;
+}
+
+.panel-elevated {
+  background-color: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: 3px;
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  color: var(--on-primary);
+  border: 1px solid var(--primary);
+  border-radius: 3px;
+  font-weight: 600;
+  transition: opacity 100ms ease-out;
+}
+.btn-primary:hover {
+  opacity: 0.9;
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: 3px;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+.btn-ghost:hover {
+  background-color: var(--surface-high);
+  border-color: var(--outline);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--outline-variant);
+  background-color: var(--surface-container);
+  color: var(--on-surface-variant);
+  border-radius: 2px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out;
+}
+.chip:hover {
+  color: var(--on-surface);
+  border-color: var(--outline);
+}
+.chip-active {
+  background-color: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+.chip-exclude {
+  background-color: var(--error-soft);
+  border-color: var(--error);
+  color: var(--error);
+  text-decoration: line-through;
+}
+
+.wi-input {
+  background-color: var(--surface-dim);
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: 3px;
+  transition: border-color 100ms ease-out;
+}
+.wi-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.wi-input::placeholder {
+  color: var(--on-surface-variant);
+  opacity: 0.75;
+}
+
+/* Focus rings */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Spoiler blur chip */
+.spoiler-blur {
+  filter: blur(4px);
+  transition: filter 120ms ease-out;
+}
+.spoiler-blur:hover,
+.spoiler-revealed {
+  filter: none;
+}
+
+/* Rail right-edge fade mask */
+.rail-fade {
+  mask-image: linear-gradient(to right, black 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black 92%, transparent 100%);
+}
+
+/* Subtle horizontal scrollbar hiding for curated rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes wi-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-enter {
+  animation: wi-enter 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Range inputs tinted to current palette */
+input[type="range"] {
+  accent-color: var(--primary);
+}
+input[type="checkbox"] {
+  accent-color: var(--primary);
+}
