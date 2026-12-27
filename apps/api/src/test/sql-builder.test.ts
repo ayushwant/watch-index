@@ -83,3 +83,46 @@ test('Hono API serves IN default search, rom-com <= 100m EN, adult toggle, and p
 
   db.close();
 });
+
+test('non-local auth enforces Access unless PUBLIC_SHARED_MODE is true, and isolates guest profiles', async () => {
+  const db = createClient({ url: ':memory:' });
+  await runSchemaAndSeed(db);
+  const app = createApp({ db });
+
+  // Without PUBLIC_SHARED_MODE -> 401 on non-local host
+  const blockedRes = await app.request(
+    'https://watchindex-api.example.workers.dev/api/v1/me',
+    { method: 'GET' },
+    { PUBLIC_SHARED_MODE: 'false' },
+  );
+  assert.equal(blockedRes.status, 401);
+
+  // With PUBLIC_SHARED_MODE -> guests get isolated member profiles & cannot trigger admin sync
+  const g1 = await app.request(
+    'https://watchindex-api.example.workers.dev/api/v1/me',
+    { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-guest-profile-id': 'friend_alpha_01' }, body: JSON.stringify({ themeMode: 'light', colorPalette: 'crimson-velvet' }) },
+    { PUBLIC_SHARED_MODE: 'true' },
+  );
+  assert.equal(g1.status, 200);
+  const g1Json = (await g1.json()) as { profile: { role: string; themeMode: string; colorPalette: string } };
+  assert.equal(g1Json.profile.role, 'member');
+  assert.equal(g1Json.profile.colorPalette, 'crimson-velvet');
+
+  const g2 = await app.request(
+    'https://watchindex-api.example.workers.dev/api/v1/me',
+    { headers: { 'x-guest-profile-id': 'friend_beta_02' } },
+    { PUBLIC_SHARED_MODE: 'true' },
+  );
+  const g2Json = (await g2.json()) as { profile: { themeMode: string; colorPalette: string } };
+  assert.equal(g2Json.profile.themeMode, 'dark');
+  assert.equal(g2Json.profile.colorPalette, 'projector-amber');
+
+  const syncBlocked = await app.request(
+    'https://watchindex-api.example.workers.dev/api/v1/admin/sync',
+    { method: 'POST', headers: { 'x-guest-profile-id': 'friend_alpha_01' } },
+    { PUBLIC_SHARED_MODE: 'true' },
+  );
+  assert.equal(syncBlocked.status, 403);
+
+  db.close();
+});

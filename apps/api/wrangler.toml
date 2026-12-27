@@ -5,6 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 DEFAULT_COUNTRY = "IN"
+PUBLIC_SHARED_MODE = "true"
 GH_REPO = "ayushwant/watch-index"
 SNAPSHOT_VERSION = "2026.12.27-seed"
 
