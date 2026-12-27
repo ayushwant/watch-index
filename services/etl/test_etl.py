@@ -106,6 +106,21 @@ class TestWatchIndexEtl(unittest.TestCase):
         for key in ("kind", "category", "genre", "subgenre", "language", "country", "provider_", "cert_", "award", "studio"):
             self.assertIn(key, joined_sql)
 
+    def test_build_credits_insert_sql_uses_sqlite_cte_values(self) -> None:
+        import sqlite3
+
+        sql = etl.build_credits_insert_sql(2)
+        self.assertIn("WITH v(imdb_id, pname, role, char_name, billing) AS (VALUES", sql)
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE titles (uid INTEGER PRIMARY KEY, imdb_id TEXT UNIQUE)")
+        con.execute("CREATE TABLE people (person_id INTEGER PRIMARY KEY, name TEXT UNIQUE)")
+        con.execute("CREATE TABLE title_credits (uid INTEGER, person_id INTEGER, role TEXT, character_name TEXT, billing_order INTEGER, PRIMARY KEY(uid, person_id, role))")
+        con.execute("INSERT INTO titles VALUES (1001, 'tt0118694')")
+        con.execute("INSERT INTO people VALUES (1, 'Wong Kar-wai'), (2, 'Tony Leung')")
+        con.execute(sql, ("tt0118694", "Wong Kar-wai", "director", None, 1, "tt0118694", "Tony Leung", "actor", "Chow Mo-wan", 2))
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM title_credits").fetchone()[0], 2)
+        con.close()
+
     def test_safety_gates_block_oversized_and_big_drops(self) -> None:
         ok, errs = etl.check_safety_gates(100000, 90000, 600.0)
         self.assertTrue(ok, errs)
