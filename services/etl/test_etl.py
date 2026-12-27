@@ -43,6 +43,16 @@ class TestWatchIndexEtl(unittest.TestCase):
         self.assertIn("watch/providers", url)
         self.assertNotIn("watch%2Fproviders", url)
 
+    def test_extracts_tmdb_and_anilist_image_urls(self) -> None:
+        p, b = etl.extract_tmdb_image_paths({"poster_path": "/abc.jpg", "backdrop_path": "/xyz.jpg"})
+        self.assertEqual(p, "/abc.jpg")
+        self.assertEqual(b, "/xyz.jpg")
+        self.assertEqual(etl.extract_tmdb_image_paths({"poster_path": "bad"}), (None, None))
+        cover = etl.parse_anilist_cover_url(
+            {"data": {"Media": {"coverImage": {"large": "https://s4.anilist.co/file/cover.jpg"}}}}
+        )
+        self.assertEqual(cover, "https://s4.anilist.co/file/cover.jpg")
+
     def test_safety_gates_block_oversized_and_big_drops(self) -> None:
         ok, errs = etl.check_safety_gates(450000, 460000, 3100.0)
         self.assertTrue(ok, errs)

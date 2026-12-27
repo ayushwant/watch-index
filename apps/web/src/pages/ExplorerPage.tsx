@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   BookmarkPlus,
   Dice5,
+  Image as ImageIcon,
+  ImageOff,
   LayoutGrid,
   List,
   RotateCcw,
@@ -46,7 +48,7 @@ const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
 ];
 
 export const ExplorerPage: React.FC = () => {
-  const { country, compareIds, toggleCompare, notify } = useApp();
+  const { country, compareIds, toggleCompare, archivalPlatesOnly, setArchivalPlatesOnly, notify } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [filter, setFilter] = useState<FilterAST>(() => {
@@ -327,7 +329,25 @@ export const ExplorerPage: React.FC = () => {
               )}
             </div>
 
-            <div className="inline-flex rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label="View mode">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !archivalPlatesOnly;
+                  setArchivalPlatesOnly(next);
+                  notify(next ? 'Archival Plates Only (zero external images)' : 'Poster Images enabled');
+                }}
+                aria-pressed={!archivalPlatesOnly}
+                title={archivalPlatesOnly ? 'Turn on TMDB/AniList poster images' : 'Switch to zero-network Archival Plates'}
+                className={`btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono-num text-[10px] uppercase ${
+                  !archivalPlatesOnly ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]' : ''
+                }`}
+              >
+                {archivalPlatesOnly ? <ImageOff className="h-3.5 w-3.5" /> : <ImageIcon className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{archivalPlatesOnly ? 'Plates Only' : 'Images On'}</span>
+              </button>
+
+              <div className="inline-flex rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label="View mode">
               {([
                 { id: 'poster', label: 'Poster', icon: LayoutGrid },
                 { id: 'compact', label: 'Compact', icon: List },
@@ -346,6 +366,7 @@ export const ExplorerPage: React.FC = () => {
                   <span className="hidden sm:inline">{m.label}</span>
                 </button>
               ))}
+              </div>
             </div>
           </div>
 

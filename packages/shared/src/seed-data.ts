@@ -67,6 +67,7 @@ export interface SeedTitle {
   collectionName?: string;
   posterPath?: string;
   backdropPath?: string;
+  anilistCoverUrl?: string;
   synopsis: string;
   animeCours?: SeedCour[];
 }
@@ -94,8 +95,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'PG', UK: 'PG' },
     providers: { IN: [{ name: 'MUBI', mode: 'flatrate' }], US: [{ name: 'Criterion', mode: 'flatrate' }, { name: 'Max', mode: 'flatrate' }], UK: [{ name: 'MUBI', mode: 'flatrate' }] },
     awards: [{ body: 'Cannes', category: 'Best Actor', year: 2000, result: 'winner' }, { body: 'BAFTA', category: 'Foreign Language Film', year: 2001, result: 'nominee' }],
-    posterPath: '/iYypPT4bhqXfq1b6EnmxvRt6b2Y.jpg',
-    backdropPath: '/n4GJieAia7AlsG4w1R8h8M8F5gL.jpg',
+    posterPath: "/8BgGbbWiLNhPtkMkN0gGTnbtvBv.jpg",
+    backdropPath: "/ffQFnAUm2Uu4RU0nijpjPRf9TBT.jpg",
     synopsis: 'Two neighbors in 1962 Hong Kong suspect their spouses of infidelity and form a cautious, deeply restrained bond.',
   },
   {
@@ -115,10 +116,12 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Daiei'],
     certs: { IN: 'A', US: 'NR', UK: '15' },
     providers: { IN: [{ name: 'MUBI', mode: 'flatrate' }], US: [{ name: 'Criterion', mode: 'flatrate' }], UK: [{ name: 'BFI Player', mode: 'flatrate' }] },
+    posterPath: "/xNVJr9q6AtSbjosS6Ed9YirOkSo.jpg",
+    backdropPath: "/yFNZidMRI7dTr7dklBfo3I2yMsc.jpg",
     synopsis: 'A wave of gruesome murders sharing the same carved mark leads a weary Tokyo detective to a serene amnesiac drifting between victims.',
   },
   {
-    uid: 1003, imdbId: 'tt0249241', tmdbId: 12077, kind: 'movie',
+    uid: 1003, imdbId: 'tt0249241', tmdbId: 23160, kind: 'movie',
     categoryTags: ['live_action', 'arthouse', 'black_and_white'], status: 'Released',
     title: 'Werckmeister Harmonies', originalTitle: 'Werckmeister harmóniák',
     releaseDate: '2000-05-12', releaseYear: 2000, runtimeMin: 145, isBw: true,
@@ -130,6 +133,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Goess Film'],
     certs: { IN: 'U/A', US: 'NR', UK: '12' },
     providers: { IN: [{ name: 'MUBI', mode: 'flatrate' }], US: [{ name: 'Criterion', mode: 'flatrate' }], UK: [{ name: 'MUBI', mode: 'flatrate' }] },
+    posterPath: "/ix3pquGqTkCW86UbVTdRcrhGEFm.jpg",
+    backdropPath: "/pyCUjcPHZrMY125lWpWAxEexe7C.jpg",
     synopsis: 'A naive postman watches quiet tension unravel into unrest when a mysterious traveling circus arrives with a giant stuffed whale.',
   },
   {
@@ -176,10 +181,13 @@ export const SEED_TITLES: SeedTitle[] = [
         ],
       },
     ],
+    posterPath: "/dqZENchTd7lp5zht7BdlqM7RBhD.jpg",
+    backdropPath: "/rBOnrVlck7BIlGeWVlzYiZeg4l2.jpg",
+    anilistCoverUrl: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx154587-qQTzQnEJJ3oB.jpg",
     synopsis: 'After a ten-year quest to defeat the Demon King, elven mage Frieren outlives her mortal companions and embarks on a quiet journey to understand human life.',
   },
   {
-    uid: 1005, imdbId: 'tt14561712', tmdbId: 660204, kind: 'movie',
+    uid: 1005, imdbId: 'tt14561712', tmdbId: 837335, kind: 'movie',
     categoryTags: ['live_action', 'arthouse'], status: 'Released',
     title: 'La Chimera', releaseDate: '2023-11-23', releaseYear: 2023, runtimeMin: 131,
     imdbRating: 7.4, imdbVotes: 24000, tmdbScore: 7.4, rtScore: 95, metacriticScore: 91,
@@ -191,6 +199,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'MUBI', mode: 'flatrate' }], US: [{ name: 'Hulu', mode: 'flatrate' }], UK: [{ name: 'Curzon', mode: 'rent' }] },
     awards: [{ body: 'Cannes', category: 'Palme d’Or', year: 2023, result: 'nominee' }],
+    posterPath: "/dV6SYHmmFLXQU7oKRfK4pOFCX6M.jpg",
+    backdropPath: "/ovtTn2GkzOYsMvAVWl6Bt0jN4Ye.jpg",
     synopsis: 'A grieving English archaeologist drifts among Tuscan tomb robbers while searching for a lost doorway to the afterlife.',
   },
   {
@@ -211,6 +221,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'MUBI', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'MUBI', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'International Feature', year: 2022, result: 'winner' }, { body: 'Cannes', category: 'Best Screenplay', year: 2021, result: 'winner' }],
+    posterPath: "/znXps7wPyYq8UDCfeyO2vfEIeRS.jpg",
+    backdropPath: "/r6aqhlmJmu8Dv5E7QYEruaEXKYm.jpg",
     synopsis: 'A grieving stage director travels to Hiroshima to stage a multilingual Uncle Vanya and forms an unexpected bond with his quiet chauffeur.',
   },
 
@@ -233,6 +245,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Prime Video', mode: 'rent' }], US: [{ name: 'Hulu', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'flatrate' }] },
     awards: [{ body: 'Golden Globe', category: 'Best Motion Picture – Comedy', year: 2021, result: 'nominee' }],
     budgetUsd: 5000000, revenueUsd: 16500000,
+    posterPath: "/gnAfqiV7yO3Jq9IntTmwkcaICqc.jpg",
+    backdropPath: "/d7JUXVvjvVCXWs1mlpyO5ESdWdT.jpg",
     synopsis: 'When carefree Nyles and reluctant maid of honor Sarah cross paths at a Palm Springs wedding, they wake up trapped inside the same day.',
   },
   {
@@ -253,6 +267,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'rent' }] },
     awards: [{ body: 'Oscar', category: 'Original Screenplay', year: 1990, result: 'nominee' }],
     budgetUsd: 16000000, revenueUsd: 92800000,
+    posterPath: "/rFOiFUhTMtDetqCGClC9PIgnC1P.jpg",
+    backdropPath: "/dbdegCWeD4iK5LXxSBjGdIRsVXS.jpg",
     synopsis: 'Over twelve years of chance encounters across Manhattan, Harry and Sally test whether men and women can ever just stay friends.',
   },
   {
@@ -273,6 +289,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'PG-13', UK: '12' },
     providers: { IN: [{ name: 'JioHotstar', mode: 'flatrate' }], US: [{ name: 'Disney+', mode: 'flatrate' }], UK: [{ name: 'Disney+', mode: 'flatrate' }] },
     budgetUsd: 16000000, revenueUsd: 53500000,
+    posterPath: "/ujERk3aKABXU3NDXOAxEQYTHe9A.jpg",
+    backdropPath: "/yvPbncYhMu9FfTjDhq0N5lgnVkO.jpg",
     synopsis: 'To date Bianca, a new student must pay bad-boy Patrick to win over Bianca’s razor-tongued older sister Kat.',
   },
   {
@@ -293,6 +311,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'JioHotstar', mode: 'flatrate' }], US: [{ name: 'Hulu', mode: 'flatrate' }], UK: [{ name: 'Disney+', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Original Score', year: 2015, result: 'winner' }, { body: 'BAFTA', category: 'Original Screenplay', year: 2015, result: 'winner' }],
     budgetUsd: 25000000, revenueUsd: 173000000,
+    posterPath: "/eWdyYQreja6JGCzqHWXpWHDrrPo.jpg",
+    backdropPath: "/xHDynIimfsgj0ZOs0j5ma8v1vmM.jpg",
     synopsis: 'A legendary concierge and his trusted lobby boy are framed for murder and race across a whimsical alpine republic to recover a stolen painting.',
   },
   {
@@ -312,6 +332,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }], US: [{ name: 'Peacock', mode: 'flatrate' }], UK: [{ name: 'ITVX', mode: 'free' }] },
     budgetUsd: 6100000, revenueUsd: 30000000,
+    posterPath: "/dgXPhzNJH8HFTBjXPB177yNx6RI.jpg",
+    backdropPath: "/wb34q3VgzHgL8frVMywrN3wXmqx.jpg",
     synopsis: 'An aimless Londoner tries to win back his girlfriend and save his mum while stumbling into a full-blown zombie apocalypse.',
   },
   {
@@ -330,6 +352,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'rent' }], US: [{ name: 'Hulu', mode: 'flatrate' }], UK: [{ name: 'BBC iPlayer', mode: 'free' }] },
     budgetUsd: 1600000, revenueUsd: 7300000,
+    posterPath: "/a2rD3i3DBMeYbA34rBv6z3B9S3a.jpg",
+    backdropPath: "/utjThRtcnsj0GrDwNudjGdfmHfq.jpg",
     synopsis: 'A documentary crew follows four centuries-old vampire flatmates coping with rent, chores, and nightlife in Wellington.',
   },
   {
@@ -349,6 +373,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     budgetUsd: 37000000, revenueUsd: 117700000,
+    posterPath: "/85R8LMyn9f2Lev2YPBF8Nughrkv.jpg",
+    backdropPath: "/aKPCZwkSZy2ASLo0QKeYmcoplfA.jpg",
     synopsis: 'A group of fiercely competitive friends finds their weekly murder-mystery party spiraling into a real abduction.',
   },
   {
@@ -364,6 +390,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Indian Paintbrush'],
     certs: { IN: 'U', US: 'PG', UK: 'PG' },
     providers: { IN: [{ name: 'JioHotstar', mode: 'flatrate' }], US: [{ name: 'Disney+', mode: 'flatrate' }], UK: [{ name: 'Disney+', mode: 'flatrate' }] },
+    posterPath: "/bOVr292mwn3jxr1e0NmUPM1rcjo.jpg",
+    backdropPath: "/xRxSLhhjPG2D8l0BXi0KdN4IvPt.jpg",
     synopsis: 'An urbane fox returns to his wild instincts for one last heist against three grumpy farmers.',
   },
 
@@ -387,6 +415,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }], US: [{ name: 'Paramount+', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Sound Editing', year: 2017, result: 'winner' }, { body: 'Oscar', category: 'Best Picture', year: 2017, result: 'nominee' }],
     budgetUsd: 47000000, revenueUsd: 203400000,
+    posterPath: "/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg",
+    backdropPath: "/8MUZz7oPXQftFTslZpRP3CVMOoq.jpg",
     synopsis: 'A linguist works with the military to decode an alien language as global tensions push humanity toward conflict.',
   },
   {
@@ -407,6 +437,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Hulu', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'rent' }] },
     awards: [{ body: 'Oscar', category: 'Cinematography', year: 2018, result: 'winner' }],
     budgetUsd: 150000000, revenueUsd: 276000000,
+    posterPath: "/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg",
+    backdropPath: "/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg",
     synopsis: 'A young blade runner unearths a long-buried secret that sets him searching for former agent Rick Deckard.',
   },
   {
@@ -423,6 +455,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Apple TV', mode: 'rent' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'rent' }] },
     budgetUsd: 30000000, revenueUsd: 41600000,
+    posterPath: "/63N9uy8nd9j7Eog2axPQ8lbr3Wj.jpg",
+    backdropPath: "/2spEHYDcyE9r9mS7AFEscfKVDzO.jpg",
     synopsis: 'In rain-soaked 2019 Los Angeles, a retired blade runner must track down four bioengineered replicants.',
   },
   {
@@ -443,6 +477,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'JioHotstar', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Original Score', year: 2022, result: 'winner' }],
     budgetUsd: 165000000, revenueUsd: 407000000,
+    posterPath: "/v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg",
+    backdropPath: "/fAccm71iLrz8MTZ5ite2hgWV7I4.jpg",
     synopsis: 'A noble family becomes caught in a war over the galaxy’s most valuable spice on the desert world Arrakis.',
   },
   {
@@ -463,6 +499,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'PG-13', UK: '12A' },
     providers: { IN: [{ name: 'JioHotstar', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'NOW', mode: 'flatrate' }] },
     budgetUsd: 190000000, revenueUsd: 714000000,
+    posterPath: "/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+    backdropPath: "/24Ov8wnusgnzXwjV1eDm0Lzo5da.jpg",
     synopsis: 'Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.',
   },
   {
@@ -484,6 +522,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }, { name: 'SonyLIV', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'MUBI', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Best Picture', year: 2020, result: 'winner' }, { body: 'Cannes', category: 'Palme d’Or', year: 2019, result: 'winner' }],
     budgetUsd: 11400000, revenueUsd: 262000000,
+    posterPath: "/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg",
+    backdropPath: "/hiKmpZMGZsrkA3cdce8a7Dpos1j.jpg",
     synopsis: 'Greed and class tension spiral wildly when a struggling family infiltrates a wealthy household.',
   },
   {
@@ -500,6 +540,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Sidus'],
     certs: { IN: 'A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }], US: [{ name: 'Criterion', mode: 'flatrate' }], UK: [{ name: 'MUBI', mode: 'flatrate' }] },
+    posterPath: "/jcgUjx1QcupGzjntTVlnQ15lHqy.jpg",
+    backdropPath: "/6Kn6qW3an3DkPl3MahWemTzrjCt.jpg",
     synopsis: 'Two rural detectives clash as they chase South Korea’s first documented serial murderer across rain-soaked 1986.',
   },
   {
@@ -516,6 +558,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'TV-14', UK: '15' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Netflix', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     budgetUsd: 4500000, revenueUsd: 62000000,
+    posterPath: "/cAtK4YBeVxObK9mZqQfNaVWAFAM.jpg",
+    backdropPath: "/73aKTjdQ46jpv3InqNVnV76Nl0K.jpg",
     synopsis: 'A pianist pretending to be blind unwittingly stumbles into the aftermath of a murder.',
   },
   {
@@ -531,6 +575,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Colour Yellow'],
     certs: { IN: 'A', US: 'NR', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }], US: [{ name: 'Prime Video', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'flatrate' }] },
+    posterPath: "/z1xOCxw780WFJC5uCTMfCkQ4Agi.jpg",
+    backdropPath: "/l0YKBu3LaehIFzBNjseLjx7MbaN.jpg",
     synopsis: 'Across generations in colonial India, a family’s greed pulls them back to a cursed mansion guarding a forgotten deity.',
   },
   {
@@ -548,6 +594,9 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'TV-14', UK: '15' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Netflix', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     animeCours: [{ title: 'Complete Broadcast Run', format: 'TV', season: 'SPRING', seasonYear: 2004, episodes: 74, score: 88 }],
+    posterPath: "/n5XNKXnoXpoXyfiCtXHOf8q8PFM.jpg",
+    backdropPath: "/6T19aRp9zLMghZo1dTEwoNyreNZ.jpg",
+    anilistCoverUrl: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx19-gtMC64182sm4.jpg",
     synopsis: 'A brilliant neurosurgeon loses everything after saving a boy who grows into a chilling sociopath.',
   },
   {
@@ -564,6 +613,9 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Sunrise'],
     certs: { IN: 'A', US: 'TV-14', UK: '15' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Crunchyroll', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
+    posterPath: "/xDiXDfZwC6XYC6fxHI1jl3A3Ill.jpg",
+    backdropPath: "/A4PHx94G7mvM3b8vsDJ5HEaQ6uv.jpg",
+    anilistCoverUrl: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx1-GCsPm7waJ4kS.png",
     synopsis: 'A ragtag crew of bounty hunters drifts across the solar system in 2071 chasing bounties and outrunning their pasts.',
   },
   {
@@ -580,6 +632,9 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Madhouse'],
     certs: { IN: 'A', US: 'R', UK: '18' },
     providers: { IN: [{ name: 'MUBI', mode: 'rent' }], US: [{ name: 'Shudder', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'rent' }] },
+    posterPath: "/6WTiOCfDPP8XV4jqfloiVWf7KHq.jpg",
+    backdropPath: "/wqNks7mG1SR8FXQyFnoCW9WksP8.jpg",
+    anilistCoverUrl: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx437-69NMlXKFeuse.jpg",
     synopsis: 'A pop idol turned actress loses her grip on reality as an obsessive stalker blurs fiction and identity.',
   },
   {
@@ -598,6 +653,9 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Animated Feature', year: 2003, result: 'winner' }],
     budgetUsd: 19000000, revenueUsd: 395000000,
+    posterPath: "/jUo8cNmU400WtZiJss45HNXlQ2e.jpg",
+    backdropPath: "/mSDsSDwaP3E7dEfUPWy4J0djt4O.jpg",
+    anilistCoverUrl: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx199-sWefXJvXkDOb.jpg",
     synopsis: 'A ten-year-old girl enters a spirit bathhouse ruled by gods and witches and must work to free her transformed parents.',
   },
   {
@@ -618,6 +676,9 @@ export const SEED_TITLES: SeedTitle[] = [
       { title: 'Season 1', format: 'TV', season: 'SUMMER', seasonYear: 2019, episodes: 24, score: 87 },
       { title: 'Season 2', format: 'TV', season: 'WINTER', seasonYear: 2023, episodes: 24, score: 88 },
     ],
+    posterPath: "/vUHlpA5c1NXkds59reY3HMb4Abs.jpg",
+    backdropPath: "/sPN7Ylc7swmyukJeQBNcRAl9usS.jpg",
+    anilistCoverUrl: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx101348-2fhDFPCuMNiz.jpg",
     synopsis: 'Raised on tales of Vinland, Thorfinn seeks vengeance against his father’s killer before confronting the true cost of violence.',
   },
   {
@@ -634,6 +695,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }, { name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Paramount+', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Visual Effects', year: 2015, result: 'winner' }],
     budgetUsd: 165000000, revenueUsd: 730000000,
+    posterPath: "/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg",
+    backdropPath: "/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
     synopsis: 'A team of explorers journeys through a wormhole in space to secure humanity’s survival.',
   },
   {
@@ -648,6 +711,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Wiedemann & Berg'], networks: ['Netflix'],
     certs: { IN: 'A', US: 'TV-MA', UK: '15' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Netflix', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
+    posterPath: "/wiiyc3m6HKaQhFBYeuM7ySCNQsG.jpg",
+    backdropPath: "/3jDXL4Xvj3AzDOF6UH1xeyHW8MH.jpg",
     synopsis: 'A missing child triggers a sprawling mystery linking four families across multiple generations and timelines.',
   },
   {
@@ -664,6 +729,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'TV-MA', UK: '15' },
     providers: { IN: [{ name: 'JioHotstar', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'NOW', mode: 'flatrate' }] },
     awards: [{ body: 'Emmy', category: 'Limited Series', year: 2019, result: 'winner' }],
+    posterPath: "/hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg",
+    backdropPath: "/900tHlUYUkp7Ol04XFSoAaEIXcT.jpg",
     synopsis: 'Dramatizing the April 1986 nuclear catastrophe and the scientists who risked everything to limit its fallout.',
   },
   {
@@ -680,6 +747,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'TV-14', UK: '15' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Netflix', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     awards: [{ body: 'Emmy', category: 'Animated Program', year: 2022, result: 'winner' }],
+    posterPath: "/87C0wecB8bHb1PsrKBI4kJiEkgV.jpg",
+    backdropPath: "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg",
     synopsis: 'Two sisters fight on opposite sides of a escalating conflict between utopian Piltover and oppressed Zaun.',
   },
   {
@@ -694,6 +763,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['BBC Studios'], networks: ['BBC'],
     certs: { IN: 'U', US: 'TV-G', UK: 'U' },
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }, { name: 'Discovery+', mode: 'flatrate' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'BBC iPlayer', mode: 'free' }] },
+    posterPath: "/5maYKYzWpE68ycxGh1luu4P2LOS.jpg",
+    backdropPath: "/mGcfMh6BndPUdKVvC5nLGKyZMa9.jpg",
     synopsis: 'Intimate close-up portraits of wildlife adapting to islands, mountains, jungles, deserts, and cities.',
   },
   {
@@ -709,10 +780,12 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'NR', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'flatrate' }], US: [{ name: 'Hulu', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'flatrate' }] },
     budgetUsd: 50000, revenueUsd: 140000,
+    posterPath: "/ezUtb9m5DeLwL2gxi4gktzNCvQv.jpg",
+    backdropPath: "/cvGE73s935bXEAVt2W0zADPPegG.jpg",
     synopsis: 'Reality fractures during a dinner party on the night a passing comet sweeps overhead.',
   },
   {
-    uid: 1035, imdbId: 'tt14544192', tmdbId: 825597, kind: 'tv_special',
+    uid: 1035, imdbId: 'tt14544192', tmdbId: 823754, kind: 'tv_special',
     categoryTags: ['standup_comedy', 'musical'], status: 'Released',
     title: 'Bo Burnham: Inside', releaseDate: '2021-05-30', releaseYear: 2021, runtimeMin: 87,
     imdbRating: 8.6, imdbVotes: 69000, tmdbScore: 8.2, rtScore: 93,
@@ -724,6 +797,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'TV-MA', UK: '15' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Netflix', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     awards: [{ body: 'Emmy', category: 'Directing Variety Special', year: 2021, result: 'winner' }],
+    posterPath: "/ku1UvTWYvhFQbSesOD6zteY7bXT.jpg",
+    backdropPath: "/9sfVyE3sP2dkCwDyV7UlYP5TAAR.jpg",
     synopsis: 'A musical comedy special filmed alone inside a single room over the course of an isolated year.',
   },
   {
@@ -739,6 +814,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Argos Films'],
     certs: { IN: 'U', US: 'PG', UK: 'PG' },
     providers: { IN: [{ name: 'MUBI', mode: 'flatrate' }], US: [{ name: 'Criterion', mode: 'flatrate' }], UK: [{ name: 'MUBI', mode: 'flatrate' }] },
+    posterPath: "/elGidsRHXkk8UyrtLbcMhaptDyp.jpg",
+    backdropPath: "/3Z2OhNVU0FhxGZJIq6Gn32UNoKu.jpg",
     synopsis: 'Told in haunting black-and-white still photographs, a prisoner in post-nuclear Paris is sent backward through memory.',
   },
   {
@@ -759,6 +836,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'rent' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'rent' }] },
     budgetUsd: 2700000, revenueUsd: 16000000,
+    posterPath: "/gycdE1ARByGQcK4fYR2mgpU6OO.jpg",
+    backdropPath: "/tcZi0LQc5iu2u6i5aOWyj9NBBvl.jpg",
     synopsis: 'Nine years after Vienna, Jesse and Celine reunite in Paris for eighty real-time minutes before his flight departs.',
   },
   {
@@ -779,6 +858,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Prime Video', mode: 'rent' }], US: [{ name: 'Max', mode: 'flatrate' }], UK: [{ name: 'Prime Video', mode: 'rent' }] },
     budgetUsd: 2500000, revenueUsd: 22000000,
+    posterPath: "/kf1Jb1c2JAOqjuzA3H4oDM263uB.jpg",
+    backdropPath: "/qA2TyqPldTtoTVY3LKrNIG5g6bH.jpg",
     synopsis: 'Two strangers meet on a train and spend one unforgettable night wandering Vienna together.',
   },
   {
@@ -798,6 +879,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Prime Video', mode: 'rent' }], US: [{ name: 'Paramount+', mode: 'flatrate' }], UK: [{ name: 'MUBI', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Best Picture', year: 2024, result: 'nominee' }],
     budgetUsd: 12000000, revenueUsd: 42800000,
+    posterPath: "/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg",
+    backdropPath: "/7HR38hMBl23lf38MAN63y4pKsHz.jpg",
     synopsis: 'Childhood sweethearts separated for twenty years reunite in New York for one fateful week.',
   },
   {
@@ -812,6 +895,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Red Hour'], networks: ['Apple TV+'],
     certs: { IN: 'A', US: 'TV-MA', UK: '15' },
     providers: { IN: [{ name: 'Apple TV+', mode: 'flatrate' }], US: [{ name: 'Apple TV+', mode: 'flatrate' }], UK: [{ name: 'Apple TV+', mode: 'flatrate' }] },
+    posterPath: "/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg",
+    backdropPath: "/ixgFmf1X59PUZam2qbAfskx2gQr.jpg",
     synopsis: 'Office workers undergo a surgical procedure dividing their work memories completely from their personal lives.',
   },
   {
@@ -829,6 +914,8 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }, { name: 'SonyLIV', mode: 'flatrate' }], US: [{ name: 'Disney+', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     awards: [{ body: 'Oscar', category: 'Animated Feature', year: 2019, result: 'winner' }],
     budgetUsd: 90000000, revenueUsd: 393000000,
+    posterPath: "/iiZZdoQBEYBv6id8su7ImL0oCbD.jpg",
+    backdropPath: "/1ntePsIqeklfmrQJqZPncCydsqY.jpg",
     synopsis: 'Teenager Miles Morales becomes Spider-Man and teams up with counterparts from parallel dimensions.',
   },
   {
@@ -845,6 +932,8 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'U/A', US: 'PG', UK: 'PG' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Netflix', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
     budgetUsd: 100000000, revenueUsd: 690000000,
+    posterPath: "/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg",
+    backdropPath: "/kVd3a9YeLGkoeR50jGEXM6EqseS.jpg",
     synopsis: 'Miles Morales crosses the Multiverse, clashing with an elite society of Spider-People protecting canon events.',
   },
   {
@@ -860,6 +949,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Toho'],
     certs: { IN: 'U/A', US: 'PG', UK: 'PG' },
     providers: { IN: [{ name: 'MUBI', mode: 'flatrate' }], US: [{ name: 'Criterion', mode: 'flatrate' }], UK: [{ name: 'BFI Player', mode: 'flatrate' }] },
+    posterPath: "/lOMGc8bnSwQhS4XyE1S99uH8NXf.jpg",
+    backdropPath: "/h4qelr0ZuCLoXZZSgaSa28z2fBO.jpg",
     synopsis: 'A farming village hires seven wandering samurai to protect their harvest from raiding bandits.',
   },
   {
@@ -877,6 +968,9 @@ export const SEED_TITLES: SeedTitle[] = [
     certs: { IN: 'A', US: 'R', UK: '15' },
     providers: { IN: [{ name: 'Apple TV', mode: 'rent' }], US: [{ name: 'Apple TV', mode: 'rent' }], UK: [{ name: 'Prime Video', mode: 'rent' }] },
     awards: [{ body: 'Venice', category: 'Golden Lion', year: 2006, result: 'nominee' }],
+    posterPath: "/nHJljo2Pi7XimYEgV9hvRchQWmg.jpg",
+    backdropPath: "/3fgcEjBNrhstYgPlG1c8WT7UpIN.jpg",
+    anilistCoverUrl: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/b1943-jMCEYL1Ixmgc.png",
     synopsis: 'When a machine allowing therapists to enter patients’ dreams is stolen, waking reality and surreal dreams collide.',
   },
   {
@@ -892,6 +986,8 @@ export const SEED_TITLES: SeedTitle[] = [
     studios: ['Chorokbaem'], networks: ['tvN'],
     certs: { IN: 'U/A', US: 'TV-14', UK: '15' },
     providers: { IN: [{ name: 'Netflix', mode: 'flatrate' }], US: [{ name: 'Netflix', mode: 'flatrate' }], UK: [{ name: 'Netflix', mode: 'flatrate' }] },
+    posterPath: "/o5cBRMF6syh4yUBgZ2Ust8LvcxA.jpg",
+    backdropPath: "/i7prwa7UwOAUcpTmWnUd75J2PWe.jpg",
     synopsis: 'Two quietly burdened strangers across generations find understated resilience and kindness in one another.',
   },
   // Non-explicit metadata verification entry for IMDb isAdult=1 toggle

@@ -182,18 +182,18 @@ export const ThemePopover: React.FC<ThemePopoverProps> = ({ open, onClose }) => 
         </div>
       </div>
 
-      {/* Archival Plates Only toggle */}
+      {/* Poster Images / Archival Plates toggle */}
       <label className="mb-3 flex cursor-pointer items-center justify-between border-t border-[var(--outline-variant)] pt-3 text-xs">
         <span>
-          <span className="block font-medium text-[var(--on-surface)]">Archival Plates Only</span>
+          <span className="block font-medium text-[var(--on-surface)]">Load Poster Images</span>
           <span className="block text-[10px] text-[var(--on-surface-variant)]">
-            Zero external poster loads (ultra-fast mode)
+            TMDB & AniList CDNs (off = instant Archival Plates)
           </span>
         </span>
         <input
           type="checkbox"
-          checked={archivalPlatesOnly}
-          onChange={(e) => setArchivalPlatesOnly(e.target.checked)}
+          checked={!archivalPlatesOnly}
+          onChange={(e) => setArchivalPlatesOnly(!e.target.checked)}
           className="h-4 w-4"
         />
       </label>

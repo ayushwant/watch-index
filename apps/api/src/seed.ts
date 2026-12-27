@@ -94,7 +94,7 @@ export async function runSchemaAndSeed(db: Client): Promise<{ titles: number; ad
         JSON.stringify(t.genres), JSON.stringify(t.subgenres), JSON.stringify(t.movements ?? []),
         t.animeSeason ?? null, t.demographic ?? null, t.sourceMaterial ?? null,
         t.budgetUsd ?? null, t.revenueUsd ?? null, roiRatio, t.isBw ? 1 : 0, collectionId, t.collectionName ?? null,
-        t.posterPath ?? null, t.backdropPath ?? null, null,
+        t.posterPath ?? null, t.backdropPath ?? null, t.anilistCoverUrl ?? null,
       ],
     });
 

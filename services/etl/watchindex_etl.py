@@ -235,6 +235,29 @@ class TursoHttpClient:
             if res.get("type") == "error":
                 raise RuntimeError(f"Turso SQL error: {res.get('error')}")
 
+    def fetch_rows(self, sql: str, args: Sequence[Any] = ()) -> List[Dict[str, Any]]:
+        hrana_args = []
+        for a in args:
+            if a is None:
+                hrana_args.append({"type": "null"})
+            elif isinstance(a, int):
+                hrana_args.append({"type": "integer", "value": str(a)})
+            else:
+                hrana_args.append({"type": "text", "value": str(a)})
+        reqs = [{"type": "execute", "stmt": {"sql": sql, "args": hrana_args}}, {"type": "close"}]
+        resp = self._session.post(self._endpoint, headers=self._headers, json={"requests": reqs}, timeout=30)
+        if resp.status_code >= 400:
+            return []
+        results = resp.json().get("results", [])
+        if not results or results[0].get("type") != "ok":
+            return []
+        result = results[0]["response"]["result"]
+        cols = [c["name"] for c in result.get("cols", [])]
+        out: List[Dict[str, Any]] = []
+        for row in result.get("rows", []):
+            out.append({cols[i]: cell.get("value") for i, cell in enumerate(row)})
+        return out
+
     def fetch_scalar(self, sql: str) -> Optional[Any]:
         reqs = [{"type": "execute", "stmt": {"sql": sql, "args": []}}, {"type": "close"}]
         resp = self._session.post(self._endpoint, headers=self._headers, json={"requests": reqs}, timeout=30)
@@ -355,6 +378,138 @@ def transform_imdb_with_duckdb(
     return records, estimate_turso_size_mb(len(records))
 
 
+def extract_tmdb_image_paths(payload: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+    poster = payload.get("poster_path")
+    backdrop = payload.get("backdrop_path")
+    return (
+        str(poster) if poster and str(poster).startswith("/") else None,
+        str(backdrop) if backdrop and str(backdrop).startswith("/") else None,
+    )
+
+
+def parse_anilist_cover_url(payload: Dict[str, Any]) -> Optional[str]:
+    media = ((payload.get("data") or {}).get("Media")) or {}
+    cover = media.get("coverImage") or {}
+    url = cover.get("large") or cover.get("extraLarge")
+    return str(url) if url and str(url).startswith("https://") else None
+
+
+def fetch_anilist_cover(anilist_id: int, timeout: int = 10) -> Optional[str]:
+    import requests
+
+    try:
+        r = requests.post(
+            "https://graphql.anilist.co",
+            json={
+                "query": "query($id:Int){ Media(id:$id, type:ANIME){ coverImage{ large extraLarge } } }",
+                "variables": {"id": int(anilist_id)},
+            },
+            timeout=timeout,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+        )
+        if r.status_code != 200:
+            return None
+        return parse_anilist_cover_url(r.json())
+    except Exception:
+        return None
+
+
+def enrich_missing_images(
+    turso: TursoHttpClient,
+    tmdb_api_key: str,
+    limit: int = 500,
+) -> Tuple[int, int]:
+    """
+    Resumable, rate-limited enrichment for rows missing poster_path / backdrop_path / anilist_cover_url.
+    Uses TMDB /find by imdb_id when tmdb_id is missing, and AniList GraphQL for anime covers.
+    """
+    import requests
+
+    rows = turso.fetch_rows(
+        """SELECT uid, imdb_id, tmdb_id, anilist_id, kind, poster_path, backdrop_path, anilist_cover_url
+           FROM titles
+           WHERE (poster_path IS NULL AND imdb_id IS NOT NULL)
+              OR (anilist_id IS NOT NULL AND anilist_cover_url IS NULL)
+           ORDER BY imdb_votes DESC
+           LIMIT ?""",
+        (int(limit),),
+    )
+    if not rows:
+        return 0, 0
+
+    session = requests.Session()
+    updates: List[Tuple[str, Sequence[Any]]] = []
+    tmdb_updated = 0
+    anilist_updated = 0
+
+    for row in rows:
+        uid = int(row["uid"])
+        imdb_id = row.get("imdb_id")
+        tmdb_id = int(row["tmdb_id"]) if row.get("tmdb_id") is not None else None
+        anilist_id = int(row["anilist_id"]) if row.get("anilist_id") is not None else None
+        kind = str(row.get("kind") or "movie")
+        is_tv = kind in {"series", "miniseries"}
+        media_type = "tv" if is_tv else "movie"
+
+        poster = row.get("poster_path")
+        backdrop = row.get("backdrop_path")
+        cover = row.get("anilist_cover_url")
+
+        if (not poster or not backdrop) and tmdb_api_key:
+            data: Optional[Dict[str, Any]] = None
+            try:
+                if tmdb_id:
+                    r = session.get(build_tmdb_detail_url(media_type, tmdb_id, tmdb_api_key), timeout=12)
+                    if r.status_code == 200:
+                        data = r.json()
+                elif imdb_id:
+                    r = session.get(
+                        f"https://api.themoviedb.org/3/find/{imdb_id}?api_key={tmdb_api_key}&external_source=imdb_id",
+                        timeout=12,
+                    )
+                    if r.status_code == 200:
+                        found = r.json()
+                        hits = found.get("tv_results" if is_tv else "movie_results") or []
+                        if hits:
+                            data = hits[0]
+                            tmdb_id = int(data["id"])
+                if data:
+                    p_new, b_new = extract_tmdb_image_paths(data)
+                    if p_new or b_new:
+                        poster = poster or p_new
+                        backdrop = backdrop or b_new
+                        tmdb_updated += 1
+            except Exception:
+                pass
+            time.sleep(0.08)
+
+        if anilist_id and not cover:
+            new_cover = fetch_anilist_cover(anilist_id)
+            if new_cover:
+                cover = new_cover
+                anilist_updated += 1
+            time.sleep(0.25)
+
+        if poster or backdrop or cover:
+            updates.append(
+                (
+                    """UPDATE titles
+                       SET tmdb_id = COALESCE(?, tmdb_id),
+                           poster_path = COALESCE(?, poster_path),
+                           backdrop_path = COALESCE(?, backdrop_path),
+                           anilist_cover_url = COALESCE(?, anilist_cover_url),
+                           updated_at = CURRENT_TIMESTAMP
+                       WHERE uid = ?""",
+                    (tmdb_id, poster, backdrop, cover, uid),
+                )
+            )
+
+    for i in range(0, len(updates), 100):
+        turso.execute_batch(updates[i : i + 100])
+
+    return tmdb_updated, anilist_updated
+
+
 def fetch_source_probe(timeout: int = 8) -> List[Tuple[str, str, str, Optional[int], str]]:
     """Lightweight connectivity health probe for free metadata tiers (never fails CI on transient 429)."""
     import requests
@@ -387,6 +542,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--min-votes", type=int, default=1000, help="IMDb minimum votes threshold (default 1000)")
     parser.add_argument("--max-rows", type=int, default=None, help="Optional cap for staging/testing")
     parser.add_argument("--probe-sources", action="store_true", help="Probe TVmaze / Kitsu / Jikan health and log to Turso")
+    parser.add_argument("--enrich-images", action="store_true", help="Resumably populate TMDB poster/backdrop & AniList cover URLs")
+    parser.add_argument("--enrich-limit", type=int, default=500, help="Max titles to enrich images for per run (default 500)")
     parser.add_argument("--push-turso", action="store_true", help="Upsert transformed records into Turso via HTTP pipeline")
     parser.add_argument("--batch-size", type=int, default=200, help="Statements per Turso HTTP pipeline call")
     args = parser.parse_args(argv)
@@ -428,6 +585,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     )
                 ]
             )
+        if not (args.imdb_dir / "title.basics.tsv.gz").exists() and not args.enrich_images:
+            return 0
+
+    if args.enrich_images:
+        if turso:
+            tmdb_cnt, ani_cnt = enrich_missing_images(turso, os.environ.get("TMDB_API_KEY", ""), limit=args.enrich_limit)
+            print(f"[images] Enriched {tmdb_cnt} TMDB poster/backdrop records and {ani_cnt} AniList covers.")
+            turso.execute_batch(
+                [
+                    (
+                        """INSERT INTO sync_runs (started_at, finished_at, trigger_type, status, rows_total, notes)
+                           VALUES (CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'image_enrich', 'success', ?, ?)""",
+                        (tmdb_cnt + ani_cnt, f"TMDB: {tmdb_cnt}, AniList: {ani_cnt}"),
+                    )
+                ]
+            )
+        else:
+            print("[images] --enrich-images requires --push-turso with TURSO_DATABASE_URL & TURSO_AUTH_TOKEN.")
         if not (args.imdb_dir / "title.basics.tsv.gz").exists():
             return 0
 

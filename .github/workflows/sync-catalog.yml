@@ -6,12 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Sync mode (probe-only or full-imdb)'
+        description: 'Sync mode (probe-only, enrich-images, or full-imdb)'
         required: false
         default: 'full-imdb'
         type: choice
         options:
           - full-imdb
+          - enrich-images
           - probe-only
       min_votes:
         description: 'Minimum IMDb vote threshold'
@@ -51,6 +52,8 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.mode }}" = "probe-only" ]; then
             python services/etl/watchindex_etl.py --probe-sources --push-turso
+          elif [ "${{ github.event.inputs.mode }}" = "enrich-images" ]; then
+            python services/etl/watchindex_etl.py --enrich-images --enrich-limit 1000 --push-turso
           else
-            python services/etl/watchindex_etl.py --download-imdb --probe-sources --push-turso --min-votes "${{ github.event.inputs.min_votes || '1000' }}"
+            python services/etl/watchindex_etl.py --download-imdb --probe-sources --enrich-images --enrich-limit 500 --push-turso --min-votes "${{ github.event.inputs.min_votes || '1000' }}"
           fi
