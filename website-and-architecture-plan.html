@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WatchIndex — Final Website &amp; Architecture Plan (Option B)</title>
+  <style>
+    :root {
+      --bg: #171512;
+      --bg-elev: #1e1b18;
+      --bg-card: #24201c;
+      --bg-hover: #2e2924;
+      --border: #3d3630;
+      --border-soft: #2a2521;
+      --text: #f3ece0;
+      --text-muted: #bca7a0;
+      --text-dim: #8c7d72;
+      --accent: #ff773f;
+      --accent-soft: rgba(255, 119, 63, 0.14);
+      --ok: #6cd4b0;
+      --ok-soft: rgba(108, 212, 176, 0.13);
+      --warn: #f2b05e;
+      --warn-soft: rgba(242, 176, 94, 0.13);
+      --err: #ffb4ab;
+      --err-soft: rgba(186, 26, 26, 0.25);
+      --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-serif: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    html[data-theme="light"] {
+      --bg: #f3ece0;
+      --bg-elev: #efe7d9;
+      --bg-card: #e8dfd0;
+      --bg-hover: #dfd5c5;
+      --border: #c8bcae;
+      --border-soft: #d9cebf;
+      --text: #171512;
+      --text-muted: #53433e;
+      --text-dim: #725950;
+      --accent: #a83900;
+      --accent-soft: rgba(168, 57, 0, 0.11);
+      --ok: #1f5e4e;
+      --ok-soft: rgba(31, 94, 78, 0.11);
+      --warn: #8c4a00;
+      --warn-soft: rgba(140, 74, 0, 0.11);
+      --err: #ba1a1a;
+      --err-soft: rgba(186, 26, 26, 0.11);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.56; font-size: 14px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.88em; }
+    code { background: var(--bg-hover); border: 1px solid var(--border-soft); padding: 1px 5px; border-radius: 3px; }
+    .topbar {
+      position: sticky; top: 0; z-index: 40; height: 52px; padding: 0 20px;
+      background: var(--bg-elev); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; }
+    .brand-mark { width: 22px; height: 22px; border-radius: 3px; background: var(--accent); color: #171512; display: grid; place-items: center; font-family: var(--font-serif); font-weight: 700; }
+    .nav-links { display: flex; gap: 6px; }
+    .nav-pill { padding: 5px 11px; border-radius: 4px; font-size: 12.5px; color: var(--text-muted); border: 1px solid transparent; }
+    .nav-pill.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+    .theme-btn { border: 1px solid var(--border); background: var(--bg-card); color: var(--text); padding: 4px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 22px 72px; }
+    .hero { border: 1px solid var(--border); background: var(--bg-elev); border-radius: 4px; padding: 26px 28px; margin-bottom: 30px; }
+    .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; display: block; }
+    h1 { font-family: var(--font-serif); font-size: 40px; font-weight: 400; line-height: 1.08; margin-bottom: 10px; }
+    .hero p { color: var(--text-muted); max-width: 78ch; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 20px; }
+    .kpi { border: 1px solid var(--border); background: var(--bg); padding: 12px 14px; border-radius: 4px; }
+    .kpi-v { font-family: var(--font-mono); font-size: 19px; font-weight: 700; color: var(--accent); }
+    .kpi-l { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+    section { margin-bottom: 36px; }
+    h2 { font-family: var(--font-serif); font-size: 27px; font-weight: 400; margin-bottom: 6px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .sub { color: var(--text-muted); font-size: 13.5px; margin-bottom: 14px; }
+    .panel { border: 1px solid var(--border); background: var(--bg-elev); border-radius: 4px; overflow-x: auto; }
+    .diagram { padding: 16px; }
+    .diagram svg { width: 100%; min-width: 680px; display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    th { text-align: left; padding: 9px 12px; font-size: 10.8px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); background: var(--bg-card); border-bottom: 1px solid var(--border); }
+    td { padding: 9px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    .tab-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 9px 12px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+    .tbtn { padding: 4px 10px; border-radius: 4px; font-size: 12px; border: 1px solid transparent; background: transparent; color: var(--text-muted); cursor: pointer; }
+    .tbtn.active { background: var(--accent); color: #171512; font-weight: 600; }
+    pre { padding: 14px 16px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; overflow-x: auto; background: var(--bg); color: var(--text); }
+    .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+    .sw { border: 1px solid var(--border); border-radius: 4px; overflow: hidden; font-family: var(--font-mono); font-size: 10.5px; }
+    .sw-c { height: 42px; }
+    .sw-t { padding: 6px 8px; background: var(--bg-elev); }
+    .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .step { border: 1px solid var(--border); border-top: 3px solid var(--accent); background: var(--bg-elev); padding: 13px; border-radius: 4px; }
+    .step h3 { font-size: 13.5px; margin-bottom: 5px; }
+    .step p { font-size: 12px; color: var(--text-muted); }
+    footer { border-top: 1px solid var(--border); padding-top: 16px; display: flex; justify-content: space-between; font-size: 12px; color: var(--text-dim); flex-wrap: wrap; gap: 8px; }
+    @media (max-width: 900px) { .kpis, .swatches { grid-template-columns: repeat(2, 1fr); } .steps { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">W</span> WatchIndex · Final Arch Plan</div>
+    <nav class="nav-links">
+      <a class="nav-pill" href="./data-sourcing-plan.html">Data Sourcing Plan</a>
+      <a class="nav-pill active" href="./website-and-architecture-plan.html">Website &amp; Arch Plan</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button">Paper Light</button>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <span class="eyebrow">FINALIZED · OPTION B (CLOUDFLARE + TURSO) · THE SCREENING ROOM · v FINAL</span>
+      <h1>Website &amp; Architecture Plan</h1>
+      <p>
+        Single unified blueprint built directly on <a href="https://stitch.google.com/projects/6299582013889979532" target="_blank" rel="noopener">WatchIndex — The Screening Room (13 Stitch screens)</a>: <strong>Cloudflare Pages</strong> + <strong>Workers (Hono)</strong> + <strong>Turso (5 GB SQLite)</strong> + <strong>Cloudflare Zero Trust Access (≤ 50 friends)</strong> + <strong>GitHub Actions weekly ETL</strong>. Zero credit card, default <code>IN</code>, <code>isAdult = 1</code> toggleable.
+      </p>
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-v">13 screens</div><div class="kpi-l">The Screening Room (Stitch)</div></div>
+        <div class="kpi"><div class="kpi-v">$0 / mo</div><div class="kpi-l">24/7 Cloud · Card-Free</div></div>
+        <div class="kpi"><div class="kpi-v">~40–250 ms</div><div class="kpi-l">Indexed Turso edge queries</div></div>
+        <div class="kpi"><div class="kpi-v">≤ 50 users</div><div class="kpi-l">Private CF Zero Trust Access</div></div>
+      </div>
+    </div>
+
+    <section>
+      <h2>"The Screening Room" Design Tokens</h2>
+      <p class="sub">Repertory cinema programme aesthetic — hairline <code>1px</code> rules, sharp <code>2–4px</code> corners, zero drop shadows. Self-hosted <code>Instrument Serif</code>, <code>Instrument Sans</code>, and <code>Source Code Pro</code>.</p>
+      <div class="swatches">
+        <div class="sw"><div class="sw-c" style="background:#171512"></div><div class="sw-t">Deep Screening<br/>#171512</div></div>
+        <div class="sw"><div class="sw-c" style="background:#1e1b18"></div><div class="sw-t">Surface Low<br/>#1E1B18</div></div>
+        <div class="sw"><div class="sw-c" style="background:#3d3630"></div><div class="sw-t">Hairline Rule<br/>#3D3630</div></div>
+        <div class="sw"><div class="sw-c" style="background:#f3ece0"></div><div class="sw-t">Warm Paper<br/>#F3ECE0</div></div>
+        <div class="sw"><div class="sw-c" style="background:#ff773f"></div><div class="sw-t">Projector Orange<br/>#FF773F</div></div>
+        <div class="sw"><div class="sw-c" style="background:#6cd4b0"></div><div class="sw-t">Healthy / Watched<br/>#6CD4B0</div></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Option B Cloud Architecture</h2>
+      <div class="panel diagram">
+        <svg viewBox="0 0 920 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Option B Cloudflare and Turso Architecture">
+          <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#ff773f"/></marker></defs>
+          <rect x="14" y="64" width="145" height="92" rx="4" fill="#24201c" stroke="#3d3630"/>
+          <text x="86" y="96" text-anchor="middle" fill="#ff773f" font-size="11" font-family="monospace">FRIENDS &amp; FAMILY</text>
+          <text x="86" y="118" text-anchor="middle" fill="#f3ece0" font-size="12.5" font-weight="700">Browser / Mobile</text>
+          <text x="86" y="138" text-anchor="middle" fill="#bca7a0" font-size="10.5">24/7 HTTPS</text>
+          <line x1="159" y1="110" x2="205" y2="110" stroke="#ff773f" stroke-width="1.6" marker-end="url(#a)"/>
+
+          <rect x="208" y="42" width="165" height="136" rx="4" fill="#1e1b18" stroke="#ff773f"/>
+          <text x="290" y="72" text-anchor="middle" fill="#ff773f" font-size="10.5" font-family="monospace">CLOUDFLARE ACCESS</text>
+          <text x="290" y="95" text-anchor="middle" fill="#f3ece0" font-size="12.5" font-weight="700">Invite-Only Gate</text>
+          <text x="290" y="116" text-anchor="middle" fill="#bca7a0" font-size="10.5">Up to 50 free emails</text>
+          <text x="290" y="134" text-anchor="middle" fill="#bca7a0" font-size="10.5">Email OTP / Google</text>
+          <text x="290" y="156" text-anchor="middle" fill="#6cd4b0" font-size="10" font-family="monospace">JWT → Household user</text>
+          <line x1="373" y1="84" x2="424" y2="62" stroke="#ff773f" stroke-width="1.6" marker-end="url(#a)"/>
+          <line x1="373" y1="136" x2="424" y2="156" stroke="#ff773f" stroke-width="1.6" marker-end="url(#a)"/>
+
+          <rect x="428" y="20" width="190" height="76" rx="4" fill="#24201c" stroke="#3d3630"/>
+          <text x="523" y="46" text-anchor="middle" fill="#ff773f" font-size="10.5" font-family="monospace">CLOUDFLARE PAGES</text>
+          <text x="523" y="66" text-anchor="middle" fill="#f3ece0" font-size="12.5" font-weight="700">React 19 + Vite SPA</text>
+          <text x="523" y="83" text-anchor="middle" fill="#bca7a0" font-size="10.5">Unlimited static bandwidth</text>
+
+          <rect x="428" y="122" width="190" height="76" rx="4" fill="#24201c" stroke="#3d3630"/>
+          <text x="523" y="148" text-anchor="middle" fill="#ff773f" font-size="10.5" font-family="monospace">CLOUDFLARE WORKERS</text>
+          <text x="523" y="168" text-anchor="middle" fill="#f3ece0" font-size="12.5" font-weight="700">Hono REST API</text>
+          <text x="523" y="185" text-anchor="middle" fill="#bca7a0" font-size="10.5">100k req/day · Zod FilterAST</text>
+
+          <line x1="618" y1="160" x2="674" y2="138" stroke="#ff773f" stroke-width="1.6" marker-end="url(#a)"/>
+          <rect x="678" y="76" width="224" height="106" rx="4" fill="#1e1b18" stroke="#6cd4b0"/>
+          <text x="790" y="102" text-anchor="middle" fill="#6cd4b0" font-size="10.5" font-family="monospace">TURSO FREE · 5 GB</text>
+          <text x="790" y="124" text-anchor="middle" fill="#f3ece0" font-size="13" font-weight="700">Single libSQL Database</text>
+          <text x="790" y="144" text-anchor="middle" fill="#bca7a0" font-size="10.5">~500k titles + isAdult=1</text>
+          <text x="790" y="161" text-anchor="middle" fill="#bca7a0" font-size="10.5">FTS5 + facets + user state</text>
+
+          <rect x="678" y="14" width="224" height="44" rx="4" fill="#24201c" stroke="#f2b05e" stroke-dasharray="4 3"/>
+          <text x="790" y="40" text-anchor="middle" fill="#f2b05e" font-size="11" font-family="monospace">GitHub Actions Weekly ETL</text>
+          <line x1="790" y1="58" x2="790" y2="74" stroke="#f2b05e" stroke-width="1.5" marker-end="url(#a)"/>
+        </svg>
+      </div>
+    </section>
+
+    <section>
+      <h2>13 Finalized Screens (Route Map)</h2>
+      <div class="panel">
+        <table>
+          <thead><tr><th>Route</th><th>Screen(s) in Stitch</th><th>Core Purpose</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">/</td><td>Discover (Dark, Light, Mobile)</td><td>7:5 editorial spotlight, search, Pick for tonight, mood rails, Smart Shelves, Compare shortlist, 8-source footer strip</td></tr>
+            <tr><td class="mono">/browse</td><td>Explorer (Poster, Compact, Dense Table)</td><td>4 quick facets + 50+ Advanced Workbench + 2-way DSL bar + <code>isAdult=1</code> toggle + Surprise Me</td></tr>
+            <tr><td class="mono">/titles/:uid</td><td>Title Detail (Film &amp; Anime Cours)</td><td>Ratings, Household status/notes, <code>IN</code> Watch Providers (JustWatch), cast/crew, awards, spoiler tags, Anime Cour Ledger</td></tr>
+            <tr><td class="mono">/compare</td><td>Compare (2–4 Titles)</td><td>Sticky side-by-side matrix highlighting differences + Pick for tonight</td></tr>
+            <tr><td class="mono">/lists</td><td>Lists &amp; Smart Shelves</td><td>Shared curated household lists + dynamic <code>FilterAST</code> shelves</td></tr>
+            <tr><td class="mono">/people</td><td>People &amp; Collaborators</td><td>Searchable crew/studios, stats, frequent collaborators, filmography</td></tr>
+            <tr><td class="mono">/franchises</td><td>Franchises</td><td>Release vs Chronological watch order, total runtime &amp; completion</td></tr>
+            <tr><td class="mono">/admin/sync</td><td>Data Health &amp; Sync</td><td>All 8 sources, Turso DB size vs 5 GB, sync logs &amp; dispatch trigger</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Architecture &amp; API Specs</h2>
+      <div class="panel">
+        <div class="tab-bar" id="tabs">
+          <button class="tbtn active" data-t="dsl">Power Query DSL</button>
+          <button class="tbtn" data-t="api">REST Endpoints</button>
+          <button class="tbtn" data-t="schema">Turso Schema</button>
+          <button class="tbtn" data-t="repo">Monorepo Layout</button>
+        </div>
+        <pre id="codeOut"></pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>Ordered End-to-End Plan (Setup → Live)</h2>
+      <div class="steps">
+        <div class="step"><h3>1. You Set Up</h3><p>GitHub private repo, Cloudflare account, Turso DB (<code>watchindex</code>), TMDB free key, optional OMDb key, invited email list.</p></div>
+        <div class="step"><h3>2. I Build App</h3><p>Complete monorepo in one pass: shared DSL/AST, Hono Worker + Turso SQL, 13-screen Screening Room UI, DuckDB ETL + GitHub workflow.</p></div>
+        <div class="step"><h3>3. Seed &amp; Sync</h3><p>Quick sample seed to verify live immediately, then IMDb + anime bulk load + resumable TMDB Tier-1 enrichment into Turso.</p></div>
+        <div class="step"><h3>4. Deploy &amp; Lock</h3><p>Deploy Worker &amp; Pages, add secrets, enable Cloudflare Zero Trust Access allowlist, add GitHub Actions secrets.</p></div>
+        <div class="step"><h3>5. Verify Live</h3><p>Test <code>rom-com &lt;= 100m</code>, <code>adult:true</code>, <code>IN</code> providers, anime cours, Compare, Mobile, and confirm private Access gate.</p></div>
+      </div>
+    </section>
+
+    <footer>
+      <span>WatchIndex Final Blueprint · Offline standalone HTML</span>
+      <span>← <a href="./data-sourcing-plan.html">Final Data Sourcing Plan</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const root = document.documentElement, tBtn = document.getElementById('themeBtn');
+    const setT = t => { root.setAttribute('data-theme', t); tBtn.textContent = t==='dark'?'Paper Light':'Screening Dark'; localStorage.setItem('wi-final-theme', t); };
+    setT(localStorage.getItem('wi-final-theme') || 'dark');
+    tBtn.addEventListener('click', () => setT(root.getAttribute('data-theme')==='dark'?'light':'dark'));
+
+    const CODE = {
+      dsl: `# 2-way synced with sidebar pills & shareable URL (compiles to FilterAST)
+kind:movie genre:comedy,rom-com max:100 lang:en
+kind:anime year:1990..2026 imdb>=8.0 -tag:horror unwatched:all
+dir:"Denis Villeneuve" composer:"Hans Zimmer"
+kind:movie adult:true lang:en year:2000..2020`,
+      api: `POST   /api/v1/search                      # FilterAST search + scoped facets
+GET    /api/v1/titles/:uid                 # Film or Anime cour/episode detail
+POST   /api/v1/random                      # Surprise Me inside active filters
+GET    /api/v1/facets/:field/suggest?q=    # Typeahead: people/studios/keywords
+GET    /api/v1/people/:id                  # Filmography & collaborators
+GET    /api/v1/franchises/:id              # Watch order & completion
+PATCH  /api/v1/me/titles/:uid              # Watched, rating, ep progress, notes
+CRUD   /api/v1/lists & /lists/:id/items    # Shared household lists
+CRUD   /api/v1/saved-filters               # Dynamic Smart Shelves
+GET    /api/v1/sources/status              # 8-source Live API Status Strip
+GET/POST /api/v1/admin/sync                # Turso usage + GH Actions trigger
+GET    /api/v1/health                      # Liveness + snapshot version`,
+      schema: `-- Single Turso Free DB (5 GB limit, ~2.2–3.4 GB used)
+titles(uid, imdb_id, tmdb_id, anilist_id, kind, is_adult, primary_title,
+       original_title, release_date, release_year, runtime_min, total_binge_min,
+       imdb_rating, imdb_votes, tmdb_score, anilist_score, rt_score, metacritic,
+       weighted_score, hidden_gem_score, pacing_score, tone_score,
+       budget_usd, revenue_usd, roi_ratio, poster_path, backdrop_path, synopsis)
+titles_fts  -- SQLite FTS5 virtual table (titles, AKAs, director names)
+people · title_credits(capped top-12 + core crew) · tags · title_tags(rank, is_spoiler)
+title_certs(IN/US/UK) · title_providers(IN/US/UK) · title_awards · anime_cours
+facet_counts(facet_key, value, include_adult, total) -- precomputed!
+source_health · sync_runs
+users(email from CF Access JWT) · user_title_state · lists · list_items · saved_filters`,
+      repo: `watch-index/
+├── apps/
+│   ├── web/              # React 19 + Vite + Tailwind v4 ("The Screening Room")
+│   └── api/              # Cloudflare Workers + Hono REST API
+├── packages/
+│   └── shared/           # Shared Zod FilterAST, DSL parser/formatter, TS types
+├── services/
+│   └── etl/              # Python 3.12 + DuckDB ingestion, scoring & Turso loader
+└── .github/workflows/
+    └── sync-catalog.yml  # Weekly Sunday 03:00 UTC + manual workflow_dispatch`
+    };
+    const out = document.getElementById('codeOut');
+    const show = k => { out.textContent = CODE[k]; };
+    document.querySelectorAll('#tabs .tbtn').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#tabs .tbtn').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active'); show(b.dataset.t);
+    }));
+    show('dsl');
+  </script>
+</body>
+</html>
