@@ -58,8 +58,17 @@ function safeRemove(key: string): void {
   }
 }
 
+const DEFAULT_WALLPAPER_URL = '/default-bg.jpg';
+const DEFAULT_WALLPAPER_COLOR = '#188cdc';
+
 function wallpaperStorageKey(userId: string): string {
   return `wi_wallpaper_${userId}`;
+}
+
+function resolveStoredWallpaper(raw: string | null): string {
+  if (raw === 'none') return '';
+  if (raw && raw.startsWith('data:image/jpeg;base64,')) return raw;
+  return DEFAULT_WALLPAPER_URL;
 }
 
 function compareStorageKey(userId: string): string {
@@ -204,7 +213,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [themePrefs, setThemePrefs] = useState<ThemePrefs>(() =>
     parseStoredThemePrefs(safeGet('wi_last_theme_prefs')),
   );
-  const [wallpaperImage, setWallpaperImage] = useState<string>('');
+  const [wallpaperImage, setWallpaperImage] = useState<string>(() =>
+    safeGet('wi_last_wallpaper_disabled') === '1' ? '' : DEFAULT_WALLPAPER_URL,
+  );
   const [wallpaperError, setWallpaperError] = useState<string | null>(null);
   const [country, setCountryState] = useState<CountryCode>(() => {
     const saved = safeGet('wi_country');
@@ -240,9 +251,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCountryState(p.defaultCountry);
       setArchivalPlatesOnlyState(p.archivalPlatesOnly);
 
-      const storedWp = safeGet(wallpaperStorageKey(p.userId)) || '';
-      const safeWp = storedWp.startsWith('data:image/jpeg;base64,') ? storedWp : '';
+      const storedWp = safeGet(wallpaperStorageKey(p.userId));
+      const safeWp = resolveStoredWallpaper(storedWp);
       setWallpaperImage(safeWp);
+      safeSet('wi_last_wallpaper_disabled', safeWp ? '0' : '1');
 
       const serverPrefs: ThemePrefs = {
         accent: p.themePrefs?.accent ?? DEFAULT_THEME_PREFS.accent,
@@ -262,13 +274,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let prefs = serverPrefs;
       if (hasDirtyLocal && localRaw) {
         const localPrefs = parseStoredThemePrefs(localRaw);
-        prefs = { ...localPrefs, adaptive: Boolean(localPrefs.adaptive && safeWp) };
+        prefs = {
+          ...localPrefs,
+          adaptive: Boolean(localPrefs.adaptive && safeWp),
+          imageColor:
+            localPrefs.imageColor || (safeWp === DEFAULT_WALLPAPER_URL ? DEFAULT_WALLPAPER_COLOR : ''),
+        };
         void api
           .patchMe({ themePrefs: prefs })
           .then(() => {
             if (!pendingThemeRef.current) safeRemove(themeDirtyKey(p.userId));
           })
           .catch(() => {});
+      } else if (safeWp === DEFAULT_WALLPAPER_URL && !prefs.imageColor) {
+        prefs = { ...prefs, imageColor: DEFAULT_WALLPAPER_COLOR };
       }
 
       setThemePrefs(prefs);
@@ -338,26 +357,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (patch: Partial<ThemePrefs>) => {
       setWallpaperError(null);
       setThemePrefs((prev) => {
+        const nextAdaptive = patch.adaptive !== undefined ? patch.adaptive : prev.adaptive;
+        const nextImageColor =
+          patch.imageColor !== undefined
+            ? isValidHexColor(patch.imageColor) || patch.imageColor === ''
+              ? patch.imageColor
+              : prev.imageColor
+            : prev.imageColor ||
+              (nextAdaptive && wallpaperImage === DEFAULT_WALLPAPER_URL ? DEFAULT_WALLPAPER_COLOR : '');
         const next: ThemePrefs = {
           accent: isValidHexColor(patch.accent) ? patch.accent : prev.accent,
           page: isValidHexColor(patch.page) ? patch.page : prev.page,
-          adaptive: patch.adaptive !== undefined ? patch.adaptive : prev.adaptive,
+          adaptive: nextAdaptive,
           strength:
             patch.strength !== undefined
               ? Math.min(100, Math.max(0, Math.round(patch.strength)))
               : prev.strength,
-          imageColor:
-            patch.imageColor !== undefined
-              ? isValidHexColor(patch.imageColor) || patch.imageColor === ''
-                ? patch.imageColor
-                : prev.imageColor
-              : prev.imageColor,
+          imageColor: nextImageColor,
         };
         persistThemePatch(next);
         return next;
       });
     },
-    [persistThemePatch],
+    [persistThemePatch, wallpaperImage],
   );
 
   const setWallpaperFile = useCallback(
@@ -371,6 +393,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setWallpaperError('This browser could not store the image (storage limit reached). It still applies for this session.');
         }
       }
+      safeSet('wi_last_wallpaper_disabled', '0');
       setWallpaperImage(image);
       setThemePrefs((prev) => {
         const next: ThemePrefs = { ...prev, imageColor };
@@ -384,7 +407,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const removeWallpaper = useCallback(() => {
     setWallpaperError(null);
     const uid = userIdRef.current;
-    if (uid) safeRemove(wallpaperStorageKey(uid));
+    if (uid) safeSet(wallpaperStorageKey(uid), 'none');
+    safeSet('wi_last_wallpaper_disabled', '1');
     setWallpaperImage('');
     setThemePrefs((prev) => {
       const next: ThemePrefs = { ...prev, imageColor: '', adaptive: false };
@@ -397,9 +421,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setWallpaperError(null);
     const uid = userIdRef.current;
     if (uid) safeRemove(wallpaperStorageKey(uid));
-    setWallpaperImage('');
-    setThemePrefs(DEFAULT_THEME_PREFS);
-    persistThemePatch(DEFAULT_THEME_PREFS);
+    safeSet('wi_last_wallpaper_disabled', '0');
+    setWallpaperImage(DEFAULT_WALLPAPER_URL);
+    const resetPrefs: ThemePrefs = { ...DEFAULT_THEME_PREFS, imageColor: DEFAULT_WALLPAPER_COLOR };
+    setThemePrefs(resetPrefs);
+    persistThemePatch(resetPrefs);
     notify('Appearance reset to Catalog blue.');
   }, [persistThemePatch, notify]);
 
