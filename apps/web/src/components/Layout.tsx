@@ -28,7 +28,7 @@ const NAV_ITEMS = [
 ];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { profile, country, compareIds, toastMessage } = useApp();
+  const { country, compareIds, toastMessage } = useApp();
   const [themeOpen, setThemeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const navigate = useNavigate();
@@ -54,19 +54,19 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   }, [navigate]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface)] text-[var(--on-surface)]">
-      {/* Persistent editorial masthead */}
+    <div className="app-shell flex min-h-screen flex-col bg-[var(--surface)] text-[var(--on-surface)]">
+      {/* Persistent Catalog masthead */}
       <header className="sticky top-0 z-40 border-b border-[var(--outline-variant)] bg-[var(--surface-dim)]">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 md:px-6">
-          <div className="flex items-center gap-6 min-w-0">
-            <Link to="/" className="flex items-center gap-2 shrink-0">
-              <span className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]">
+          <div className="flex min-w-0 items-center gap-6">
+            <Link to="/" className="flex shrink-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]">
                 <Film className="h-4 w-4" />
               </span>
               <span className="flex flex-col leading-none">
-                <span className="font-display text-xl tracking-tight text-[var(--on-surface)]">WatchIndex</span>
-                <span className="font-mono-num text-[8px] uppercase tracking-[0.18em] text-[var(--on-surface-variant)]">
-                  Screening Room
+                <span className="font-display text-lg tracking-tight text-[var(--on-surface)]">WatchIndex</span>
+                <span className="text-[10px] font-medium text-[var(--on-surface-variant)]">
+                  Personal catalog
                 </span>
               </span>
             </Link>
@@ -78,9 +78,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-1.5 rounded-[2px] px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    `inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium transition-colors ${
                       isActive
-                        ? 'border border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                        ? 'border border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)] font-semibold'
                         : 'border border-transparent text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)] hover:text-[var(--on-surface)]'
                     }`
                   }
@@ -88,7 +88,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   <item.icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
                   {item.to === '/compare' && compareIds.length > 0 && (
-                    <span className="ml-0.5 rounded-[2px] bg-[var(--primary)] px-1 font-mono-num text-[9px] font-semibold text-[var(--on-primary)]">
+                    <span className="ml-0.5 rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-semibold text-[var(--on-primary)]">
                       {compareIds.length}
                     </span>
                   )}
@@ -97,10 +97,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             </nav>
           </div>
 
-          <div className="relative flex items-center gap-2 shrink-0">
+          <div className="relative flex shrink-0 items-center gap-2">
             <span
-              className="hidden sm:inline-flex items-center rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 font-mono-num text-[10px] text-[var(--on-surface-variant)]"
-              title="Default availability and certification country"
+              className="hidden sm:inline-flex items-center rounded-[7px] border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2 py-1 text-[11px] font-semibold text-[var(--on-surface-variant)]"
+              title="Default availability and certification region"
             >
               {country}
             </span>
@@ -116,20 +116,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               type="button"
               onClick={() => setThemeOpen((o) => !o)}
               aria-expanded={themeOpen}
-              aria-label="Open theme palette and profile settings"
-              className="btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
+              aria-label="Theme"
+              className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
             >
               <Palette className="h-3.5 w-3.5 text-[var(--primary-text)]" />
-              <span className="hidden md:inline font-mono-num text-[10px]">
-                {profile?.displayName ?? 'Theme'}
-              </span>
+              <span>Theme</span>
             </button>
             <ThemePopover open={themeOpen} onClose={() => setThemeOpen(false)} />
           </div>
         </div>
       </header>
 
-      {/* Main viewport (footer carries mobile bottom-nav clearance) */}
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6 lg:pb-8">
         {children}
       </main>
@@ -147,8 +144,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             to={item.to}
             end={item.end}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-0.5 py-2 font-mono-num text-[9px] uppercase tracking-wide ${
-                isActive ? 'text-[var(--primary-text)]' : 'text-[var(--on-surface-variant)]'
+              `flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium ${
+                isActive ? 'text-[var(--primary-text)] font-semibold' : 'text-[var(--on-surface-variant)]'
               }`
             }
           >
@@ -162,7 +159,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-[3px] border border-[var(--primary)] bg-[var(--surface-container)] px-4 py-2 font-mono-num text-xs text-[var(--on-surface)] lg:bottom-6"
+          className="panel-elevated fixed bottom-20 left-1/2 z-50 -translate-x-1/2 border-[var(--primary-border)] px-4 py-2 text-xs font-medium text-[var(--on-surface)] lg:bottom-6"
         >
           {toastMessage}
         </div>
@@ -171,20 +168,29 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       {/* Keyboard Shortcuts Modal */}
       {shortcutsOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="wi-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
           onClick={() => setShortcutsOpen(false)}
         >
           <div className="panel-elevated w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3 flex items-center justify-between border-b border-[var(--outline-variant)] pb-2">
-              <h2 className="font-display text-2xl">Keyboard Shortcuts</h2>
-              <button type="button" onClick={() => setShortcutsOpen(false)} className="btn-ghost p-1">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--outline-variant)] pb-2.5">
+              <h2 className="font-display text-lg">Keyboard Shortcuts</h2>
+              <button type="button" onClick={() => setShortcutsOpen(false)} className="btn-ghost p-1.5">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <ul className="space-y-2 font-mono-num text-xs">
-              <li className="flex justify-between"><span>Jump to Explorer query bar</span><kbd className="rounded-[2px] border border-[var(--outline-variant)] px-1.5 py-0.5">/</kbd></li>
-              <li className="flex justify-between"><span>Toggle this shortcuts guide</span><kbd className="rounded-[2px] border border-[var(--outline-variant)] px-1.5 py-0.5">?</kbd></li>
-              <li className="flex justify-between"><span>Close menus / modals</span><kbd className="rounded-[2px] border border-[var(--outline-variant)] px-1.5 py-0.5">Esc</kbd></li>
+            <ul className="space-y-2 text-xs">
+              <li className="flex items-center justify-between">
+                <span>Jump to Explorer query bar</span>
+                <kbd className="rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2 py-0.5 font-semibold">/</kbd>
+              </li>
+              <li className="flex items-center justify-between">
+                <span>Toggle this shortcuts guide</span>
+                <kbd className="rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2 py-0.5 font-semibold">?</kbd>
+              </li>
+              <li className="flex items-center justify-between">
+                <span>Close menus and dialogs</span>
+                <kbd className="rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2 py-0.5 font-semibold">Esc</kbd>
+              </li>
             </ul>
           </div>
         </div>

@@ -1,43 +1,102 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  PALETTES,
-  resolvePolarity,
-  resolveThemeTokens,
+  DEFAULT_THEME_PREFS,
+  buildCatalogThemeTokens,
+  isValidHexColor,
+  rgbToHex,
   type CountryCode,
-  type PaletteId,
-  type ThemeMode,
+  type ThemePrefs,
   type UserProfile,
 } from '@watchindex/shared';
-import { api, setActiveDevEmail } from './lib/api';
+import { api } from './lib/api';
 
 interface AppContextValue {
   profile: UserProfile | null;
-  household: UserProfile[];
-  themeMode: ThemeMode;
-  resolvedPolarity: 'dark' | 'light';
-  colorPalette: PaletteId;
+  themePrefs: ThemePrefs;
+  wallpaperImage: string;
+  wallpaperError: string | null;
   country: CountryCode;
   archivalPlatesOnly: boolean;
   compareIds: number[];
   toastMessage: string | null;
-  setThemeMode: (mode: ThemeMode) => void;
-  setColorPalette: (palette: PaletteId) => void;
+  updateThemePrefs: (patch: Partial<ThemePrefs>) => void;
+  setWallpaperFile: (file: File) => Promise<void>;
+  removeWallpaper: () => void;
+  resetAppearance: () => void;
   setCountry: (country: CountryCode) => void;
   setArchivalPlatesOnly: (val: boolean) => void;
   toggleCompare: (uid: number) => void;
   clearCompare: () => void;
-  switchDevProfile: (email: string) => Promise<void>;
   notify: (msg: string) => void;
   refreshProfile: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function applyCssTokens(polarity: 'dark' | 'light', paletteId: PaletteId) {
-  const tokens = resolveThemeTokens(polarity, paletteId);
+function safeGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSet(key: string, val: string): boolean {
+  try {
+    localStorage.setItem(key, val);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safeRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function wallpaperStorageKey(userId: string): string {
+  return `wi_wallpaper_${userId}`;
+}
+
+function compareStorageKey(userId: string): string {
+  return `wi_compare_${userId}`;
+}
+
+function themeStorageKey(userId: string): string {
+  return `wi_theme_prefs_${userId}`;
+}
+
+function themeDirtyKey(userId: string): string {
+  return `wi_theme_prefs_dirty_${userId}`;
+}
+
+function parseStoredThemePrefs(raw: string | null): ThemePrefs {
+  if (!raw) return DEFAULT_THEME_PREFS;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ThemePrefs>;
+    const rawStrength = typeof parsed.strength === 'number' ? parsed.strength : DEFAULT_THEME_PREFS.strength;
+    return {
+      accent: isValidHexColor(parsed.accent) ? parsed.accent : DEFAULT_THEME_PREFS.accent,
+      page: isValidHexColor(parsed.page) ? parsed.page : DEFAULT_THEME_PREFS.page,
+      adaptive: Boolean(parsed.adaptive),
+      strength: Math.min(100, Math.max(0, Math.round(rawStrength))),
+      imageColor: isValidHexColor(parsed.imageColor) ? parsed.imageColor : '',
+    };
+  } catch {
+    return DEFAULT_THEME_PREFS;
+  }
+}
+
+function applyThemeToDocument(prefs: ThemePrefs, wallpaperImage: string) {
+  const hasWallpaper = Boolean(wallpaperImage);
+  const tokens = buildCatalogThemeTokens(prefs, hasWallpaper);
   const root = document.documentElement;
-  root.setAttribute('data-mode', polarity);
-  root.setAttribute('data-palette', paletteId);
+
+  root.setAttribute('data-mode', 'light');
   root.style.setProperty('--surface', tokens.surface);
   root.style.setProperty('--surface-dim', tokens.surfaceDim);
   root.style.setProperty('--surface-low', tokens.surfaceLow);
@@ -52,46 +111,113 @@ function applyCssTokens(polarity: 'dark' | 'light', paletteId: PaletteId) {
   root.style.setProperty('--on-primary', tokens.onPrimary);
   root.style.setProperty('--primary-text', tokens.primaryText);
   root.style.setProperty('--primary-soft', tokens.primarySoft);
+  root.style.setProperty('--primary-border', tokens.primaryBorder);
   root.style.setProperty('--success', tokens.success);
   root.style.setProperty('--warning', tokens.warning);
   root.style.setProperty('--error', tokens.error);
   root.style.setProperty('--error-soft', tokens.errorSoft);
+  root.style.setProperty('--error-border', tokens.errorBorder);
+
+  const clampedStrength = Math.min(100, Math.max(0, prefs.strength));
+  root.style.setProperty('--wi-wallpaper', hasWallpaper ? `url("${wallpaperImage}")` : 'none');
+  root.style.setProperty('--wi-wallpaper-opacity', String(clampedStrength / 100));
+
+  if (hasWallpaper && clampedStrength > 0) {
+    root.setAttribute('data-wallpaper', 'true');
+  } else {
+    root.removeAttribute('data-wallpaper');
+  }
+
   root.style.backgroundColor = tokens.surface;
   root.style.color = tokens.onSurface;
 }
 
-function readStored<T extends string>(key: string, fallback: T): T {
+/**
+ * Resizes uploaded background image safely in-browser and extracts its dominant chromatic tone
+ * for optional palette matching.
+ */
+async function processWallpaperFile(file: File): Promise<{ image: string; imageColor: string }> {
+  if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)) {
+    throw new Error('Choose a JPG, PNG, WebP, GIF, or AVIF image.');
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    throw new Error('Choose an image under 20 MB.');
+  }
+
+  const bitmap = await createImageBitmap(file);
   try {
-    return (localStorage.getItem(key) as T) || fallback;
-  } catch {
-    return fallback;
+    const canvas = document.createElement('canvas');
+    const maxEdge = 1400;
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Browser canvas is unavailable.');
+
+    ctx.fillStyle = '#f6f8fb';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+    // Sample dominant chromatic color from 48×48 thumbnail
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 48;
+    sampleCanvas.height = 48;
+    const sCtx = sampleCanvas.getContext('2d');
+    let imageColor = DEFAULT_THEME_PREFS.accent;
+    if (sCtx) {
+      sCtx.drawImage(canvas, 0, 0, 48, 48);
+      const pixels = sCtx.getImageData(0, 0, 48, 48).data;
+      const buckets = new Map<string, { weight: number; sum: [number, number, number] }>();
+      for (let i = 0; i < pixels.length; i += 4) {
+        const r = pixels[i];
+        const g = pixels[i + 1];
+        const b = pixels[i + 2];
+        const hi = Math.max(r, g, b);
+        const lo = Math.min(r, g, b);
+        if (hi < 35 || lo > 227) continue;
+        const satWeight = 1 + (hi - lo) / 48;
+        const key = `${Math.floor(r / 48)}:${Math.floor(g / 48)}:${Math.floor(b / 48)}`;
+        const entry = buckets.get(key) ?? { weight: 0, sum: [0, 0, 0] };
+        entry.weight += satWeight;
+        entry.sum = [entry.sum[0] + r * satWeight, entry.sum[1] + g * satWeight, entry.sum[2] + b * satWeight];
+        buckets.set(key, entry);
+      }
+      const winner = [...buckets.values()].sort((a, b) => b.weight - a.weight)[0];
+      if (winner && winner.weight > 0) {
+        imageColor = rgbToHex([
+          winner.sum[0] / winner.weight,
+          winner.sum[1] / winner.weight,
+          winner.sum[2] / winner.weight,
+        ]);
+      }
+    }
+
+    return { image: dataUrl, imageColor };
+  } finally {
+    bitmap.close();
   }
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [household, setHousehold] = useState<UserProfile[]>([]);
-  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => readStored<ThemeMode>('wi_theme_mode', 'dark'));
-  const [colorPalette, setColorPaletteState] = useState<PaletteId>(() => {
-    const raw = readStored<string>('wi_color_palette', 'projector-amber');
-    return raw in PALETTES ? (raw as PaletteId) : 'projector-amber';
-  });
-  const [country, setCountryState] = useState<CountryCode>(() => readStored<CountryCode>('wi_country', 'IN'));
-  const [archivalPlatesOnly, setArchivalPlatesOnlyState] = useState<boolean>(() => readStored<string>('wi_archival_only', '0') === '1');
-  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
-    typeof window !== 'undefined' && window.matchMedia
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : true,
+  const [themePrefs, setThemePrefs] = useState<ThemePrefs>(() =>
+    parseStoredThemePrefs(safeGet('wi_last_theme_prefs')),
   );
-  const [compareIds, setCompareIds] = useState<number[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('wi_compare') || '[]');
-      return Array.isArray(saved) ? saved.filter((n) => typeof n === 'number').slice(0, 4) : [];
-    } catch {
-      return [];
-    }
+  const [wallpaperImage, setWallpaperImage] = useState<string>('');
+  const [wallpaperError, setWallpaperError] = useState<string | null>(null);
+  const [country, setCountryState] = useState<CountryCode>(() => {
+    const saved = safeGet('wi_country');
+    return saved === 'US' || saved === 'UK' ? saved : 'IN';
   });
+  const [archivalPlatesOnly, setArchivalPlatesOnlyState] = useState<boolean>(
+    () => safeGet('wi_archival_only') === '1',
+  );
+  const [compareIds, setCompareIds] = useState<number[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const patchTimerRef = useRef<number | null>(null);
+  const pendingThemeRef = useRef<ThemePrefs | null>(null);
+  const userIdRef = useRef<string | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -100,44 +226,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 2800);
   }, []);
 
-  // Track OS color scheme changes live when mode is "system"
+  // Push live theme + wallpaper CSS tokens immediately
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  const resolvedPolarity = useMemo(
-    () => resolvePolarity(themeMode, systemPrefersDark),
-    [themeMode, systemPrefersDark],
-  );
-
-  // Immediately push resolved CSS tokens onto :root
-  useEffect(() => {
-    applyCssTokens(resolvedPolarity, colorPalette);
-  }, [resolvedPolarity, colorPalette]);
+    applyThemeToDocument(themePrefs, wallpaperImage);
+  }, [themePrefs, wallpaperImage]);
 
   const refreshProfile = useCallback(async () => {
     try {
       const data = await api.getMe();
-      setProfile(data.profile);
-      setHousehold(data.household);
-      setThemeModeState(data.profile.themeMode);
-      setColorPaletteState(data.profile.colorPalette);
-      setCountryState(data.profile.defaultCountry);
-      setArchivalPlatesOnlyState(data.profile.archivalPlatesOnly);
+      const p = data.profile;
+      userIdRef.current = p.userId;
+      setProfile(p);
+      setCountryState(p.defaultCountry);
+      setArchivalPlatesOnlyState(p.archivalPlatesOnly);
+
+      const storedWp = safeGet(wallpaperStorageKey(p.userId)) || '';
+      const safeWp = storedWp.startsWith('data:image/jpeg;base64,') ? storedWp : '';
+      setWallpaperImage(safeWp);
+
+      const serverPrefs: ThemePrefs = {
+        accent: p.themePrefs?.accent ?? DEFAULT_THEME_PREFS.accent,
+        page: p.themePrefs?.page ?? DEFAULT_THEME_PREFS.page,
+        adaptive: Boolean(p.themePrefs?.adaptive && safeWp),
+        strength:
+          typeof p.themePrefs?.strength === 'number'
+            ? Math.min(100, Math.max(0, Math.round(p.themePrefs.strength)))
+            : DEFAULT_THEME_PREFS.strength,
+        imageColor: p.themePrefs?.imageColor ?? '',
+      };
+
+      // If an earlier change was saved locally right before a reload (before debounce completed),
+      // keep the local preferences and flush them back to the server.
+      const hasDirtyLocal = safeGet(themeDirtyKey(p.userId)) === '1';
+      const localRaw = safeGet(themeStorageKey(p.userId));
+      let prefs = serverPrefs;
+      if (hasDirtyLocal && localRaw) {
+        const localPrefs = parseStoredThemePrefs(localRaw);
+        prefs = { ...localPrefs, adaptive: Boolean(localPrefs.adaptive && safeWp) };
+        void api
+          .patchMe({ themePrefs: prefs })
+          .then(() => {
+            if (!pendingThemeRef.current) safeRemove(themeDirtyKey(p.userId));
+          })
+          .catch(() => {});
+      }
+
+      setThemePrefs(prefs);
+      safeSet(themeStorageKey(p.userId), JSON.stringify(prefs));
+      safeSet('wi_last_theme_prefs', JSON.stringify(prefs));
+      safeSet('wi_country', p.defaultCountry);
+      safeSet('wi_archival_only', p.archivalPlatesOnly ? '1' : '0');
+
       try {
-        localStorage.setItem('wi_theme_mode', data.profile.themeMode);
-        localStorage.setItem('wi_color_palette', data.profile.colorPalette);
-        localStorage.setItem('wi_country', data.profile.defaultCountry);
-        localStorage.setItem('wi_archival_only', data.profile.archivalPlatesOnly ? '1' : '0');
+        const savedCmp = JSON.parse(safeGet(compareStorageKey(p.userId)) || '[]');
+        setCompareIds(Array.isArray(savedCmp) ? savedCmp.filter((n) => typeof n === 'number').slice(0, 4) : []);
       } catch {
-        // ignore
+        setCompareIds([]);
       }
     } catch {
-      // Allow graceful local rendering when API is momentarily offline
+      // Keep local appearance tokens active if API is momentarily unavailable
     }
   }, []);
 
@@ -145,50 +292,132 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void refreshProfile();
   }, [refreshProfile]);
 
-  const setThemeMode = useCallback(
-    (mode: ThemeMode) => {
-      setThemeModeState(mode);
-      try {
-        localStorage.setItem('wi_theme_mode', mode);
-      } catch {}
-      void api.patchMe({ themeMode: mode }).catch(() => {});
+  const flushThemePatch = useCallback(() => {
+    const pending = pendingThemeRef.current;
+    if (!pending) return;
+    if (patchTimerRef.current) {
+      window.clearTimeout(patchTimerRef.current);
+      patchTimerRef.current = null;
+    }
+    const uid = userIdRef.current;
+    pendingThemeRef.current = null;
+    void api
+      .patchMe({ themePrefs: pending })
+      .then(() => {
+        if (uid && !pendingThemeRef.current) safeRemove(themeDirtyKey(uid));
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onPageHide = () => flushThemePatch();
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      if (patchTimerRef.current) window.clearTimeout(patchTimerRef.current);
+    };
+  }, [flushThemePatch]);
+
+  const persistThemePatch = useCallback((next: ThemePrefs) => {
+    const uid = userIdRef.current;
+    if (uid) {
+      safeSet(themeStorageKey(uid), JSON.stringify(next));
+      safeSet(themeDirtyKey(uid), '1');
+    }
+    safeSet('wi_last_theme_prefs', JSON.stringify(next));
+    pendingThemeRef.current = next;
+
+    // Debounce rapid slider / color-picker drags so Turso writes stay clean and fast
+    if (patchTimerRef.current) window.clearTimeout(patchTimerRef.current);
+    patchTimerRef.current = window.setTimeout(() => {
+      flushThemePatch();
+    }, 180);
+  }, [flushThemePatch]);
+
+  const updateThemePrefs = useCallback(
+    (patch: Partial<ThemePrefs>) => {
+      setWallpaperError(null);
+      setThemePrefs((prev) => {
+        const next: ThemePrefs = {
+          accent: isValidHexColor(patch.accent) ? patch.accent : prev.accent,
+          page: isValidHexColor(patch.page) ? patch.page : prev.page,
+          adaptive: patch.adaptive !== undefined ? patch.adaptive : prev.adaptive,
+          strength:
+            patch.strength !== undefined
+              ? Math.min(100, Math.max(0, Math.round(patch.strength)))
+              : prev.strength,
+          imageColor:
+            patch.imageColor !== undefined
+              ? isValidHexColor(patch.imageColor) || patch.imageColor === ''
+                ? patch.imageColor
+                : prev.imageColor
+              : prev.imageColor,
+        };
+        persistThemePatch(next);
+        return next;
+      });
     },
-    [],
+    [persistThemePatch],
   );
 
-  const setColorPalette = useCallback(
-    (palette: PaletteId) => {
-      setColorPaletteState(palette);
-      try {
-        localStorage.setItem('wi_color_palette', palette);
-      } catch {}
-      void api.patchMe({ colorPalette: palette }).catch(() => {});
+  const setWallpaperFile = useCallback(
+    async (file: File) => {
+      setWallpaperError(null);
+      const { image, imageColor } = await processWallpaperFile(file);
+      const uid = userIdRef.current;
+      if (uid) {
+        const saved = safeSet(wallpaperStorageKey(uid), image);
+        if (!saved) {
+          setWallpaperError('This browser could not store the image (storage limit reached). It still applies for this session.');
+        }
+      }
+      setWallpaperImage(image);
+      setThemePrefs((prev) => {
+        const next: ThemePrefs = { ...prev, imageColor };
+        persistThemePatch(next);
+        return next;
+      });
     },
-    [],
+    [persistThemePatch],
   );
+
+  const removeWallpaper = useCallback(() => {
+    setWallpaperError(null);
+    const uid = userIdRef.current;
+    if (uid) safeRemove(wallpaperStorageKey(uid));
+    setWallpaperImage('');
+    setThemePrefs((prev) => {
+      const next: ThemePrefs = { ...prev, imageColor: '', adaptive: false };
+      persistThemePatch(next);
+      return next;
+    });
+  }, [persistThemePatch]);
+
+  const resetAppearance = useCallback(() => {
+    setWallpaperError(null);
+    const uid = userIdRef.current;
+    if (uid) safeRemove(wallpaperStorageKey(uid));
+    setWallpaperImage('');
+    setThemePrefs(DEFAULT_THEME_PREFS);
+    persistThemePatch(DEFAULT_THEME_PREFS);
+    notify('Appearance reset to Catalog blue.');
+  }, [persistThemePatch, notify]);
 
   const setCountry = useCallback(
     (next: CountryCode) => {
       setCountryState(next);
-      try {
-        localStorage.setItem('wi_country', next);
-      } catch {}
+      safeSet('wi_country', next);
       void api.patchMe({ defaultCountry: next }).catch(() => {});
       notify(`Availability region switched to ${next}`);
     },
     [notify],
   );
 
-  const setArchivalPlatesOnly = useCallback(
-    (val: boolean) => {
-      setArchivalPlatesOnlyState(val);
-      try {
-        localStorage.setItem('wi_archival_only', val ? '1' : '0');
-      } catch {}
-      void api.patchMe({ archivalPlatesOnly: val }).catch(() => {});
-    },
-    [],
-  );
+  const setArchivalPlatesOnly = useCallback((val: boolean) => {
+    setArchivalPlatesOnlyState(val);
+    safeSet('wi_archival_only', val ? '1' : '0');
+    void api.patchMe({ archivalPlatesOnly: val }).catch(() => {});
+  }, []);
 
   const toggleCompare = useCallback(
     (uid: number) => {
@@ -204,9 +433,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           next = [...prev, uid];
           notify('Added to Compare shortlist.');
         }
-        try {
-          localStorage.setItem('wi_compare', JSON.stringify(next));
-        } catch {}
+        const ownerId = userIdRef.current;
+        if (ownerId) safeSet(compareStorageKey(ownerId), JSON.stringify(next));
         return next;
       });
     },
@@ -215,40 +443,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearCompare = useCallback(() => {
     setCompareIds([]);
-    try {
-      localStorage.setItem('wi_compare', '[]');
-    } catch {}
+    const ownerId = userIdRef.current;
+    if (ownerId) safeSet(compareStorageKey(ownerId), '[]');
   }, []);
 
-  const switchDevProfile = useCallback(
-    async (email: string) => {
-      setActiveDevEmail(email);
-      await refreshProfile();
-      notify(`Switched local profile to ${email.split('@')[0]}`);
-    },
-    [refreshProfile, notify],
+  const value = useMemo<AppContextValue>(
+    () => ({
+      profile,
+      themePrefs,
+      wallpaperImage,
+      wallpaperError,
+      country,
+      archivalPlatesOnly,
+      compareIds,
+      toastMessage,
+      updateThemePrefs,
+      setWallpaperFile,
+      removeWallpaper,
+      resetAppearance,
+      setCountry,
+      setArchivalPlatesOnly,
+      toggleCompare,
+      clearCompare,
+      notify,
+      refreshProfile,
+    }),
+    [
+      profile,
+      themePrefs,
+      wallpaperImage,
+      wallpaperError,
+      country,
+      archivalPlatesOnly,
+      compareIds,
+      toastMessage,
+      updateThemePrefs,
+      setWallpaperFile,
+      removeWallpaper,
+      resetAppearance,
+      setCountry,
+      setArchivalPlatesOnly,
+      toggleCompare,
+      clearCompare,
+      notify,
+      refreshProfile,
+    ],
   );
-
-  const value: AppContextValue = {
-    profile,
-    household,
-    themeMode,
-    resolvedPolarity,
-    colorPalette,
-    country,
-    archivalPlatesOnly,
-    compareIds,
-    toastMessage,
-    setThemeMode,
-    setColorPalette,
-    setCountry,
-    setArchivalPlatesOnly,
-    toggleCompare,
-    clearCompare,
-    switchDevProfile,
-    notify,
-    refreshProfile,
-  };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };

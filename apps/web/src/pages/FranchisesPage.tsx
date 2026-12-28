@@ -21,12 +21,12 @@ export const FranchisesPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[var(--outline-variant)] pb-4">
-        <div className="flex items-center gap-2 font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--primary-text)]">
+      <div className="surface-backing border-b border-[var(--outline-variant)] pb-4">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--primary-text)]">
           <Layers className="h-3.5 w-3.5" /> Collections & Trilogies
         </div>
-        <h1 className="font-display mt-1 text-4xl">Franchises & Universes</h1>
-        <p className="mt-1 text-xs text-[var(--on-surface-variant)]">
+        <h1 className="font-display mt-1 text-3xl">Franchises & Universes</h1>
+        <p className="mt-1 text-sm text-[var(--on-surface-variant)]">
           Inspect complete trilogies, sagas, and multi-film collections with total watch-time calculations.
         </p>
       </div>
@@ -42,11 +42,11 @@ export const FranchisesPage: React.FC = () => {
               onClick={() => api.getFranchise(f.collectionId, country).then(setActive).catch(() => {})}
               className={`panel p-4 text-left transition-colors ${isSel ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'hover:border-[var(--outline)]'}`}
             >
-              <h2 className="font-display text-2xl text-[var(--on-surface)]">{f.name}</h2>
-              <div className="mt-2 font-mono-num text-[10px] text-[var(--on-surface-variant)]">
+              <h2 className="font-display text-lg text-[var(--on-surface)]">{f.name}</h2>
+              <div className="mt-1.5 tabular-nums text-xs text-[var(--on-surface-variant)]">
                 {f.titleCount} entries · {f.startYear ?? '—'}–{f.endYear ?? '—'} · {hrs}h total
               </div>
-              <div className="mt-1 font-mono-num text-xs font-semibold text-[var(--primary-text)]">
+              <div className="mt-1 tabular-nums text-xs font-semibold text-[var(--primary-text)]">
                 Avg IMDb {f.avgRating ?? '—'}
               </div>
             </button>
@@ -56,7 +56,7 @@ export const FranchisesPage: React.FC = () => {
 
       {active && (
         <section className="space-y-3">
-          <h2 className="font-display text-3xl">{active.name}</h2>
+          <h2 className="surface-backing font-display inline-block text-2xl">{active.name}</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {active.titles.map((t) => (
               <TitleCard key={t.uid} title={t} variant="poster" />

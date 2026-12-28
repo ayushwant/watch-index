@@ -1,10 +1,9 @@
 import type {
   CountryCode,
   FilterAST,
-  PaletteId,
   SearchResponse,
   SourceHealth,
-  ThemeMode,
+  ThemePrefs,
   TitleDetail,
   TitleSummary,
   UserProfile,
@@ -21,24 +20,6 @@ const API_BASE = rawApiBase
   : isBrowserLocal
     ? '/api/v1'
     : PROD_DEFAULT_API;
-
-// Dev-only profile switcher header (ignored in production behind Cloudflare Zero Trust Access)
-export function getActiveDevEmail(): string | null {
-  try {
-    return localStorage.getItem('wi_dev_email');
-  } catch {
-    return null;
-  }
-}
-
-export function setActiveDevEmail(email: string | null) {
-  try {
-    if (email) localStorage.setItem('wi_dev_email', email);
-    else localStorage.removeItem('wi_dev_email');
-  } catch {
-    // ignore storage errors
-  }
-}
 
 function getOrCreateGuestProfileId(): string | null {
   try {
@@ -58,11 +39,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   if (init?.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-  const devEmail = getActiveDevEmail();
-  if (devEmail && isLocal) {
-    headers.set('X-Dev-User-Email', devEmail);
-  } else if (!isLocal) {
+  const isLocal =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  if (!isLocal) {
     const guestId = getOrCreateGuestProfileId();
     if (guestId) headers.set('X-Guest-Profile-Id', guestId);
   }
@@ -76,7 +56,6 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export interface MeResponse {
   profile: UserProfile;
-  household: UserProfile[];
 }
 
 export interface SourcesStatusResponse {
@@ -96,13 +75,11 @@ export interface SourcesStatusResponse {
   }>;
 }
 
-export interface HouseholdList {
+export interface PersonalList {
   listId: string;
   ownerId: string;
-  ownerName: string;
   name: string;
   description: string;
-  visibility: 'shared' | 'private';
   itemCount: number;
   items: TitleSummary[];
   updatedAt: string;
@@ -111,12 +88,12 @@ export interface HouseholdList {
 export interface SavedShelf {
   filterId: string;
   userId: string;
-  ownerName: string;
   name: string;
   description: string;
   queryAst: FilterAST;
   isPinned: boolean;
   createdAt: string;
+  count: number;
 }
 
 export interface PersonSummary {
@@ -159,9 +136,8 @@ export const api = {
   patchMe: (patch: {
     displayName?: string;
     defaultCountry?: CountryCode;
-    themeMode?: ThemeMode;
-    colorPalette?: PaletteId;
     archivalPlatesOnly?: boolean;
+    themePrefs?: Partial<ThemePrefs>;
   }) => apiFetch<{ profile: UserProfile }>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
 
   search: (payload: { filter?: Partial<FilterAST>; dsl?: string }) =>
@@ -197,19 +173,32 @@ export const api = {
       `/franchises/${id}?country=${encodeURIComponent(country)}`,
     ),
 
-  getLists: () => apiFetch<{ lists: HouseholdList[] }>('/lists'),
-  createList: (payload: { name: string; description?: string; visibility?: 'shared' | 'private'; uids?: number[] }) =>
+  getLists: () => apiFetch<{ lists: PersonalList[] }>('/lists'),
+  createList: (payload: { name: string; description?: string; uids?: number[] }) =>
     apiFetch<{ listId: string }>('/lists', { method: 'POST', body: JSON.stringify(payload) }),
   addToList: (listId: string, uid: number) =>
-    apiFetch<{ ok: boolean }>(`/lists/${encodeURIComponent(listId)}/items`, { method: 'POST', body: JSON.stringify({ uid }) }),
+    apiFetch<{ ok: boolean }>(`/lists/${encodeURIComponent(listId)}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ uid }),
+    }),
   removeFromList: (listId: string, uid: number) =>
     apiFetch<{ ok: boolean }>(`/lists/${encodeURIComponent(listId)}/items/${uid}`, { method: 'DELETE' }),
   deleteList: (listId: string) =>
     apiFetch<{ ok: boolean }>(`/lists/${encodeURIComponent(listId)}`, { method: 'DELETE' }),
 
   getSavedFilters: () => apiFetch<{ savedFilters: SavedShelf[] }>('/saved-filters'),
+  getSavedFilter: (id: string) =>
+    apiFetch<{ savedFilter: SavedShelf }>(`/saved-filters/${encodeURIComponent(id)}`),
   createSavedFilter: (payload: { name: string; description?: string; queryAst: FilterAST; isPinned?: boolean }) =>
     apiFetch<{ filterId: string }>('/saved-filters', { method: 'POST', body: JSON.stringify(payload) }),
+  updateSavedFilter: (
+    id: string,
+    payload: { name?: string; description?: string; queryAst?: FilterAST; isPinned?: boolean },
+  ) =>
+    apiFetch<{ ok: boolean; filterId: string }>(`/saved-filters/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   deleteSavedFilter: (id: string) =>
     apiFetch<{ ok: boolean }>(`/saved-filters/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 

@@ -332,8 +332,7 @@ export function parseDsl(raw: string, base: Partial<FilterAST> = {}): FilterAST 
       continue;
     }
     if (field === 'unwatched' && op === ':') {
-      if (valLow === 'all' || valLow === 'group') state.unwatchedByAll = true;
-      else state.watchStatus = 'unwatched';
+      state.watchStatus = 'unwatched';
       continue;
     }
     if (field === 'status' && op === ':') {
@@ -431,8 +430,7 @@ export function formatDsl(ast: FilterAST): string {
   }
   if (ast.hiddenGemsOnly) parts.push('gem:true');
   if (ast.includeAdult) parts.push('adult:true');
-  if (ast.unwatchedByAll) parts.push('unwatched:all');
-  else if (ast.watchStatus !== 'all') parts.push(`status:${ast.watchStatus}`);
+  if (ast.watchStatus !== 'all') parts.push(`status:${ast.watchStatus}`);
   if (ast.bwOnly) parts.push('bw:true');
   if (ast.standaloneOnly) parts.push('solo:true');
   return parts.join(' ');

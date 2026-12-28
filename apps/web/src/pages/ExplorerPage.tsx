@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_FILTER,
+  FilterASTSchema,
   formatDsl,
   formatRuntimeLabel,
   parseDsl,
@@ -29,8 +30,9 @@ import {
 } from '@watchindex/shared';
 import { api } from '../lib/api';
 import { useApp } from '../theme';
-import { FilterWorkbench } from '../components/FilterWorkbench';
+import { FilterWorkbench, countActiveFilters } from '../components/FilterWorkbench';
 import { TitleCard } from '../components/TitleCard';
+import { ShelfDialog } from '../components/ShelfDialog';
 
 const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: 'weighted', label: 'Bayesian Weighted' },
@@ -50,16 +52,18 @@ const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
 export const ExplorerPage: React.FC = () => {
   const { country, compareIds, toggleCompare, archivalPlatesOnly, setArchivalPlatesOnly, notify } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
+  const shelfIdParam = searchParams.get('shelf');
 
   const [filter, setFilter] = useState<FilterAST>(() => {
     const rawQ = searchParams.get('q') ?? '';
-    const parsed = parseDsl(rawQ, {
+    return parseDsl(rawQ, {
       ...DEFAULT_FILTER,
       country,
       sort: (searchParams.get('sort') as SortKey) || 'weighted',
     });
-    return parsed;
   });
+  const [activeShelfName, setActiveShelfName] = useState<string | null>(null);
+  const [saveShelfOpen, setSaveShelfOpen] = useState(false);
   const [history, setHistory] = useState<FilterAST[]>([]);
   const [dslDraft, setDslDraft] = useState<string>(() => searchParams.get('q') ?? formatDsl(filter));
   const [view, setView] = useState<ViewMode>(() => {
@@ -76,12 +80,39 @@ export const ExplorerPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  // Sync country switches from header popover
+  // Hydrate exact saved FilterAST when arriving via /explore?shelf=<id>
   useEffect(() => {
-    setFilter((prev) => (prev.country === country ? prev : { ...prev, country }));
-  }, [country]);
+    if (!shelfIdParam) {
+      setActiveShelfName(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getSavedFilter(shelfIdParam)
+      .then((res) => {
+        if (cancelled) return;
+        const loadedAst = FilterASTSchema.parse(res.savedFilter.queryAst);
+        setFilter(loadedAst);
+        setDslDraft(formatDsl(loadedAst));
+        setActiveShelfName(res.savedFilter.name);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActiveShelfName(null);
+          notify('Smart shelf could not be loaded.');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shelfIdParam, notify]);
 
-  // Keep view preference saved
+  // Sync country switches from Theme popover
+  useEffect(() => {
+    if (shelfIdParam) return;
+    setFilter((prev) => (prev.country === country ? prev : { ...prev, country }));
+  }, [country, shelfIdParam]);
+
   const switchView = (next: ViewMode) => {
     setView(next);
     try {
@@ -96,6 +127,7 @@ export const ExplorerPage: React.FC = () => {
       setHistory((h) => [...h.slice(-9), filter]);
       setFilter(next);
       setDslDraft(dsl);
+      setActiveShelfName(null);
       const sp = new URLSearchParams();
       if (dsl) sp.set('q', dsl);
       if (next.sort !== 'weighted') sp.set('sort', next.sort);
@@ -104,23 +136,26 @@ export const ExplorerPage: React.FC = () => {
     [filter, setSearchParams],
   );
 
-  const executeSearch = useCallback(async (activeFilter: FilterAST) => {
-    setLoading(true);
-    try {
-      const res = await api.search({ filter: activeFilter });
-      setHits(res.hits);
-      setFacets(res.facets);
-      setMeta({
-        totalHits: res.meta.totalHits,
-        searchMs: res.meta.searchMs,
-        snapshotVersion: res.meta.snapshotVersion,
-      });
-    } catch {
-      notify('Search request failed. Is the local API running?');
-    } finally {
-      setLoading(false);
-    }
-  }, [notify]);
+  const executeSearch = useCallback(
+    async (activeFilter: FilterAST) => {
+      setLoading(true);
+      try {
+        const res = await api.search({ filter: activeFilter });
+        setHits(res.hits);
+        setFacets(res.facets);
+        setMeta({
+          totalHits: res.meta.totalHits,
+          searchMs: res.meta.searchMs,
+          snapshotVersion: res.meta.snapshotVersion,
+        });
+      } catch {
+        notify('Search request failed. Please try again.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [notify],
+  );
 
   useEffect(() => {
     void executeSearch(filter);
@@ -135,6 +170,7 @@ export const ExplorerPage: React.FC = () => {
     });
     setHistory((h) => [...h.slice(-9), filter]);
     setFilter(parsed);
+    setActiveShelfName(null);
     const sp = new URLSearchParams();
     const formatted = formatDsl(parsed);
     if (formatted) sp.set('q', formatted);
@@ -149,6 +185,7 @@ export const ExplorerPage: React.FC = () => {
     setFilter(prev);
     const dsl = formatDsl(prev);
     setDslDraft(dsl);
+    setActiveShelfName(null);
     const sp = new URLSearchParams();
     if (dsl) sp.set('q', dsl);
     setSearchParams(sp, { replace: true });
@@ -159,30 +196,15 @@ export const ExplorerPage: React.FC = () => {
     const clean = { ...DEFAULT_FILTER, country };
     setFilter(clean);
     setDslDraft('');
+    setActiveShelfName(null);
     setSearchParams({}, { replace: true });
-  };
-
-  const handleSaveShelf = async () => {
-    const name = window.prompt('Name this Smart Shelf (live query):', dslDraft || 'My Screening Shelf');
-    if (!name?.trim()) return;
-    try {
-      await api.createSavedFilter({
-        name: name.trim(),
-        description: formatDsl(filter) || 'Custom WatchIndex filter',
-        queryAst: filter,
-        isPinned: true,
-      });
-      notify(`Saved Smart Shelf "${name.trim()}"`);
-    } catch {
-      notify('Could not save Smart Shelf.');
-    }
   };
 
   const handleSurprise = async () => {
     try {
       const res = await api.random(filter);
       if (res.hit) {
-        notify(`Picked "${res.hit.title}" from ${meta.totalHits} matches`);
+        notify(`Picked "${res.hit.title}" from ${meta.totalHits.toLocaleString()} matches`);
       } else {
         notify('No titles match the current filters.');
       }
@@ -191,10 +213,27 @@ export const ExplorerPage: React.FC = () => {
     }
   };
 
+  const activeFilterCount = countActiveFilters(filter);
+
   return (
     <div className="space-y-4">
-      {/* Top 2-way synced Power Query DSL Bar */}
-      <div className="panel p-3 md:p-4">
+      {/* Top 2-way synced search & quick filters */}
+      <div className="panel p-3.5 md:p-4">
+        {activeShelfName && (
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--primary-border)] bg-[var(--primary-soft)] px-3 py-1.5 text-xs">
+            <span className="font-semibold text-[var(--primary-text)]">
+              Opened Smart Shelf: {activeShelfName}
+            </span>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="text-[11px] font-medium text-[var(--primary-text)] hover:underline"
+            >
+              Clear shelf
+            </button>
+          </div>
+        )}
+
         <form onSubmit={handleDslSubmit} className="flex flex-col gap-2 md:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--primary-text)]" />
@@ -202,19 +241,32 @@ export const ExplorerPage: React.FC = () => {
               type="text"
               value={dslDraft}
               onChange={(e) => setDslDraft(e.target.value)}
-              placeholder='kind:movie genre:comedy,rom-com max:100 lang:en  (or imdb>=8.0 dir:"Wong Kar-wai" adult:true)'
-              className="wi-input w-full py-2 pl-9 pr-3 font-mono-num text-xs"
+              placeholder='kind:movie genre:comedy,rom-com max:100 lang:en  (or imdb>=8.0 dir:"Wong Kar-wai")'
+              className="wi-input w-full py-2 pl-9 pr-3 text-xs"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button type="submit" className="btn-primary px-3.5 py-2 text-xs">Apply DSL</button>
-            <button type="button" onClick={handleUndo} disabled={!history.length} className="btn-ghost inline-flex items-center gap-1 px-2.5 py-2 text-xs disabled:opacity-40">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!history.length}
+              className="btn-ghost inline-flex items-center gap-1 px-2.5 py-2 text-xs disabled:opacity-40"
+            >
               <Undo2 className="h-3.5 w-3.5" /> Undo
             </button>
-            <button type="button" onClick={handleClear} className="btn-ghost inline-flex items-center gap-1 px-2.5 py-2 text-xs">
+            <button
+              type="button"
+              onClick={handleClear}
+              className="btn-ghost inline-flex items-center gap-1 px-2.5 py-2 text-xs"
+            >
               <RotateCcw className="h-3.5 w-3.5" /> Clear
             </button>
-            <button type="button" onClick={() => void handleSaveShelf()} className="btn-ghost inline-flex items-center gap-1 px-2.5 py-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setSaveShelfOpen(true)}
+              className="btn-ghost inline-flex items-center gap-1 border-[var(--primary-border)] px-3 py-2 text-xs font-semibold text-[var(--primary-text)]"
+            >
               <BookmarkPlus className="h-3.5 w-3.5" /> Save Shelf
             </button>
             <button
@@ -222,12 +274,13 @@ export const ExplorerPage: React.FC = () => {
               onClick={() => setMobileFiltersOpen(true)}
               className="btn-ghost inline-flex items-center gap-1 px-2.5 py-2 text-xs lg:hidden"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Filters{activeFilterCount ? ` (${activeFilterCount})` : ''}</span>
             </button>
           </div>
         </form>
 
-        {/* Quick 4-facet strip */}
+        {/* Quick filter strip */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--outline-variant)] pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -247,63 +300,61 @@ export const ExplorerPage: React.FC = () => {
             <button
               type="button"
               onClick={() => applyFilterPatch({ maxRuntime: filter.maxRuntime === 100 ? null : 100, page: 1 })}
-              className={`chip font-mono-num ${filter.maxRuntime === 100 ? 'chip-active' : ''}`}
+              className={`chip tabular-nums ${filter.maxRuntime === 100 ? 'chip-active' : ''}`}
             >
               ≤ 100m
             </button>
             <button
               type="button"
               onClick={() => applyFilterPatch({ minImdb: filter.minImdb === 8 ? null : 8, page: 1 })}
-              className={`chip font-mono-num ${filter.minImdb === 8 ? 'chip-active' : ''}`}
+              className={`chip tabular-nums ${filter.minImdb === 8 ? 'chip-active' : ''}`}
             >
               IMDb ≥ 8.0
             </button>
             <button
               type="button"
-              onClick={() => applyFilterPatch({ unwatchedByAll: !filter.unwatchedByAll, page: 1 })}
-              className={`chip ${filter.unwatchedByAll ? 'chip-active' : ''}`}
+              onClick={() => applyFilterPatch({ watchStatus: filter.watchStatus === 'unwatched' ? 'all' : 'unwatched', page: 1 })}
+              className={`chip ${filter.watchStatus === 'unwatched' ? 'chip-active' : ''}`}
             >
-              Unwatched by all
+              Unwatched
             </button>
             {filter.includeAdult && (
-              <span className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--warning)] bg-[var(--surface-dim)] px-2 py-0.5 font-mono-num text-[10px] text-[var(--warning)]">
-                <ShieldAlert className="h-3 w-3" /> isAdult=1 ON
+              <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--warning)] bg-[#fef6e8] px-2 py-0.5 text-[11px] font-medium text-[var(--warning)]">
+                <ShieldAlert className="h-3 w-3" /> isAdult=1 on
               </span>
             )}
           </div>
 
-          <div className="font-mono-num text-[11px] text-[var(--on-surface-variant)]">
-            <strong className="text-[var(--on-surface)]">{meta.totalHits.toLocaleString()}</strong> hits ·{' '}
+          <div className="text-xs tabular-nums text-[var(--on-surface-variant)]">
+            <strong className="font-semibold text-[var(--on-surface)]">{meta.totalHits.toLocaleString()}</strong> hits ·{' '}
             <span>{meta.searchMs} ms</span>
           </div>
         </div>
       </div>
 
-      {/* Main Split: Sidebar Workbench + Results */}
+      {/* Main Split: Left Filter Workbench + Results */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[290px_minmax(0,1fr)]">
-        {/* Desktop Facet Workbench */}
         <aside className="hidden lg:block">
           <div className="panel sticky top-[72px] max-h-[calc(100vh-92px)] overflow-y-auto p-3.5">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--primary-text)]">
-                Filter Workbench
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="text-xs font-bold text-[var(--on-surface)]">Filter Workbench</span>
+              <span className="rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-container)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--on-surface-variant)]">
+                {country}
               </span>
-              <span className="font-mono-num text-[10px] text-[var(--on-surface-variant)]">{country}</span>
             </div>
-            <FilterWorkbench filter={filter} facets={facets} onChange={applyFilterPatch} />
+            <FilterWorkbench filter={filter} facets={facets} onChange={applyFilterPatch} onReset={handleClear} />
           </div>
         </aside>
 
-        {/* Results Canvas */}
         <div className="min-w-0 space-y-4">
-          {/* Toolbar: Sort, View Switcher (Poster/Compact/Table), Inline Compare, Surprise */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--outline-variant)] pb-3">
-            <div className="flex items-center gap-2">
+          {/* Toolbar: Sort, Random, Compare, Images On / Plates Only, Poster / Compact / Table */}
+          <div className="panel flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 aria-label="Sort results"
                 value={filter.sort}
                 onChange={(e) => applyFilterPatch({ sort: e.target.value as SortKey, page: 1 })}
-                className="wi-input px-2.5 py-1.5 font-mono-num text-xs"
+                className="wi-input px-2.5 py-1.5 text-xs"
               >
                 {SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -322,7 +373,7 @@ export const ExplorerPage: React.FC = () => {
               {compareIds.length > 0 && (
                 <Link
                   to="/compare"
-                  className="inline-flex items-center gap-1 rounded-[3px] border border-[var(--primary)] bg-[var(--primary-soft)] px-2.5 py-1.5 font-mono-num text-xs text-[var(--primary-text)]"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--primary-border)] bg-[var(--primary-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--primary-text)]"
                 >
                   <Scale className="h-3.5 w-3.5" /> Compare ({compareIds.length})
                 </Link>
@@ -335,64 +386,67 @@ export const ExplorerPage: React.FC = () => {
                 onClick={() => {
                   const next = !archivalPlatesOnly;
                   setArchivalPlatesOnly(next);
-                  notify(next ? 'Archival Plates Only (zero external images)' : 'Poster Images enabled');
+                  notify(next ? 'Text plates only (no external images)' : 'Poster images enabled');
                 }}
                 aria-pressed={!archivalPlatesOnly}
-                title={archivalPlatesOnly ? 'Turn on TMDB/AniList poster images' : 'Switch to zero-network Archival Plates'}
-                className={`btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono-num text-[10px] uppercase ${
-                  !archivalPlatesOnly ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]' : ''
+                title={archivalPlatesOnly ? 'Turn on TMDB/AniList poster images' : 'Switch to clean text plates'}
+                className={`btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs ${
+                  !archivalPlatesOnly ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)] font-semibold' : ''
                 }`}
               >
                 {archivalPlatesOnly ? <ImageOff className="h-3.5 w-3.5" /> : <ImageIcon className="h-3.5 w-3.5" />}
                 <span className="hidden sm:inline">{archivalPlatesOnly ? 'Plates Only' : 'Images On'}</span>
               </button>
 
-              <div className="inline-flex rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label="View mode">
-              {([
-                { id: 'poster', label: 'Poster', icon: LayoutGrid },
-                { id: 'compact', label: 'Compact', icon: List },
-                { id: 'table', label: 'Table', icon: Table2 },
-              ] as const).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => switchView(m.id)}
-                  aria-pressed={view === m.id}
-                  className={`inline-flex items-center gap-1 rounded-[2px] px-2.5 py-1 font-mono-num text-[10px] uppercase ${
-                    view === m.id ? 'bg-[var(--primary)] font-semibold text-[var(--on-primary)]' : 'text-[var(--on-surface-variant)] hover:text-[var(--on-surface)]'
-                  }`}
-                >
-                  <m.icon className="h-3 w-3" />
-                  <span className="hidden sm:inline">{m.label}</span>
-                </button>
-              ))}
+              <div
+                className="inline-flex rounded-[8px] border border-[var(--outline-variant)] bg-[var(--surface-container)] p-0.5"
+                role="group"
+                aria-label="View mode"
+              >
+                {([
+                  { id: 'poster', label: 'Poster', icon: LayoutGrid },
+                  { id: 'compact', label: 'Compact', icon: List },
+                  { id: 'table', label: 'Table', icon: Table2 },
+                ] as const).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => switchView(m.id)}
+                    aria-pressed={view === m.id}
+                    className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-medium ${
+                      view === m.id
+                        ? 'bg-[var(--primary)] font-semibold text-[var(--on-primary)]'
+                        : 'text-[var(--on-surface-variant)] hover:text-[var(--on-surface)]'
+                    }`}
+                  >
+                    <m.icon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{m.label}</span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
 
-          {/* Empty state */}
           {!loading && hits.length === 0 && (
             <div className="panel p-10 text-center">
-              <p className="font-display text-3xl text-[var(--on-surface)]">No titles match these facets.</p>
+              <p className="font-display text-2xl text-[var(--on-surface)]">No titles match these filters.</p>
               <p className="mt-2 text-xs text-[var(--on-surface-variant)]">
-                Try loosening IMDb score, runtime cap, or clearing excluded tags.
+                Try loosening IMDb score, runtime cap, or clearing excluded chips.
               </p>
               <button type="button" onClick={handleClear} className="btn-primary mt-4 px-4 py-2 text-xs">
-                Reset All Filters
+                Reset all filters
               </button>
             </div>
           )}
 
-          {/* Loading placeholder */}
           {loading && (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="aspect-[2/3] animate-pulse rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-low)]" />
+                <div key={i} className="aspect-[2/3] animate-pulse rounded-[10px] border border-[var(--outline-variant)] bg-[var(--surface-low)]" />
               ))}
             </div>
           )}
 
-          {/* Poster View */}
           {!loading && hits.length > 0 && view === 'poster' && (
             <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
               {hits.map((t) => (
@@ -401,7 +455,6 @@ export const ExplorerPage: React.FC = () => {
             </div>
           )}
 
-          {/* Compact View */}
           {!loading && hits.length > 0 && view === 'compact' && (
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {hits.map((t) => (
@@ -410,24 +463,23 @@ export const ExplorerPage: React.FC = () => {
             </div>
           )}
 
-          {/* Dense Archival Table View */}
           {!loading && hits.length > 0 && view === 'table' && (
-            <div className="overflow-x-auto rounded-[3px] border border-[var(--outline-variant)]">
+            <div className="panel overflow-x-auto">
               <table className="w-full min-w-[820px] border-collapse text-left text-xs">
-                <thead className="border-b border-[var(--outline-variant)] bg-[var(--surface-dim)] font-mono-num text-[10px] uppercase tracking-[0.08em] text-[var(--on-surface-variant)]">
+                <thead className="border-b border-[var(--outline-variant)] bg-[var(--surface-high)] text-[11px] font-semibold text-[var(--on-surface-variant)]">
                   <tr>
                     <th className="px-3 py-2.5">Title</th>
                     <th className="px-2 py-2.5">Type</th>
                     <th className="px-2 py-2.5 text-right">Year</th>
-                    <th className="px-2 py-2.5 text-right">Len</th>
+                    <th className="px-2 py-2.5 text-right">Length</th>
                     <th className="px-2 py-2.5 text-right">IMDb</th>
                     <th className="px-2 py-2.5 text-right">Votes</th>
                     <th className="px-2 py-2.5 text-right">RT</th>
                     <th className="px-2 py-2.5 text-right">Gem</th>
                     <th className="px-2 py-2.5">Lang / Cert</th>
                     <th className="px-2 py-2.5">Genres</th>
-                    <th className="px-2 py-2.5">{country} Stream</th>
-                    <th className="px-2 py-2.5 text-right">Cmp</th>
+                    <th className="px-2 py-2.5">{country} stream</th>
+                    <th className="px-2 py-2.5 text-right">Compare</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--outline-variant)] bg-[var(--surface-low)]">
@@ -436,49 +488,54 @@ export const ExplorerPage: React.FC = () => {
                     return (
                       <tr key={t.uid} className="transition-colors hover:bg-[var(--surface-container)]">
                         <td className="px-3 py-2">
-                          <Link to={`/title/${t.uid}`} className="font-medium text-[var(--on-surface)] hover:text-[var(--primary-text)]">
+                          <Link to={`/title/${t.uid}`} className="font-semibold text-[var(--on-surface)] hover:text-[var(--primary-text)]">
                             {t.title}
                           </Link>
                           {t.isAdult && (
-                            <span className="ml-1.5 rounded-[2px] bg-[var(--error)] px-1 py-0.5 font-mono-num text-[9px] text-black">
+                            <span className="ml-1.5 rounded-[5px] bg-[var(--error)] px-1.5 py-0.5 text-[10px] font-semibold text-white">
                               isAdult=1
                             </span>
                           )}
-                          <div className="truncate text-[10px] text-[var(--on-surface-variant)]">
+                          <div className="truncate text-[11px] text-[var(--on-surface-variant)]">
                             {t.leadCredits.slice(0, 2).join(', ')}
                           </div>
                         </td>
-                        <td className="px-2 py-2 font-mono-num text-[10px] uppercase text-[var(--on-surface-variant)]">
-                          {t.categoryTags.includes('anime') ? 'anime' : t.kind}
+                        <td className="px-2 py-2 text-[11px] capitalize text-[var(--on-surface-variant)]">
+                          {t.categoryTags.includes('anime') ? 'Anime' : t.kind.replace('_', ' ')}
                         </td>
-                        <td className="px-2 py-2 text-right font-mono-num">{t.releaseYear ?? '—'}</td>
-                        <td className="px-2 py-2 text-right font-mono-num text-[11px]">
+                        <td className="px-2 py-2 text-right tabular-nums">{t.releaseYear ?? '—'}</td>
+                        <td className="px-2 py-2 text-right tabular-nums text-[11px]">
                           {formatRuntimeLabel(t.runtimeMin, t.episodeCount, t.totalBingeMin)}
                         </td>
-                        <td className="px-2 py-2 text-right font-mono-num font-semibold text-[var(--primary-text)]">
+                        <td className="px-2 py-2 text-right tabular-nums font-bold text-[var(--primary-text)]">
                           {t.imdbRating?.toFixed(1) ?? '—'}
                         </td>
-                        <td className="px-2 py-2 text-right font-mono-num text-[10px] text-[var(--on-surface-variant)]">
+                        <td className="px-2 py-2 text-right tabular-nums text-[11px] text-[var(--on-surface-variant)]">
                           {t.imdbVotes >= 1000 ? `${Math.round(t.imdbVotes / 1000)}k` : t.imdbVotes}
                         </td>
-                        <td className="px-2 py-2 text-right font-mono-num">{t.rtScore ? `${t.rtScore}%` : '—'}</td>
-                        <td className="px-2 py-2 text-right font-mono-num">{t.hiddenGemScore ?? '—'}</td>
-                        <td className="px-2 py-2 font-mono-num text-[10px] uppercase">
+                        <td className="px-2 py-2 text-right tabular-nums">{t.rtScore ? `${t.rtScore}%` : '—'}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{t.hiddenGemScore ?? '—'}</td>
+                        <td className="px-2 py-2 text-[11px] uppercase text-[var(--on-surface-variant)]">
                           {t.originalLanguage ?? '—'}{t.cert ? ` · ${t.cert}` : ''}
                         </td>
                         <td className="max-w-[160px] truncate px-2 py-2 text-[11px] text-[var(--on-surface-variant)]">
                           {t.genres.slice(0, 2).join(', ')}
                         </td>
-                        <td className="px-2 py-2 font-mono-num text-[10px] text-[var(--primary-text)]">
+                        <td className="px-2 py-2 text-[11px] font-medium text-[var(--primary-text)]">
                           {t.providers[0]?.name ?? '—'}
                         </td>
                         <td className="px-2 py-2 text-right">
                           <button
                             type="button"
+                            aria-label={`Compare ${t.title}`}
                             onClick={() => toggleCompare(t.uid)}
-                            className={`rounded-[2px] border px-1.5 py-1 ${inCmp ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-variant)]'}`}
+                            className={`rounded-[7px] border p-1.5 ${
+                              inCmp
+                                ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                                : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
+                            }`}
                           >
-                            <Scale className="h-3 w-3" />
+                            <Scale className="h-3.5 w-3.5" />
                           </button>
                         </td>
                       </tr>
@@ -489,9 +546,8 @@ export const ExplorerPage: React.FC = () => {
             </div>
           )}
 
-          {/* Pagination */}
           {meta.totalHits > filter.perPage && (
-            <div className="flex items-center justify-between border-t border-[var(--outline-variant)] pt-3 font-mono-num text-xs">
+            <div className="panel flex items-center justify-between px-3 py-2.5 text-xs tabular-nums">
               <button
                 type="button"
                 disabled={filter.page <= 1}
@@ -501,7 +557,7 @@ export const ExplorerPage: React.FC = () => {
                 ← Prev
               </button>
               <span className="text-[var(--on-surface-variant)]">
-                Page {filter.page} of {Math.ceil(meta.totalHits / filter.perPage)}
+                Page {filter.page} of {Math.ceil(meta.totalHits / filter.perPage).toLocaleString()}
               </span>
               <button
                 type="button"
@@ -518,23 +574,49 @@ export const ExplorerPage: React.FC = () => {
 
       {/* Mobile Bottom-Sheet Filter Drawer */}
       {mobileFiltersOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70 lg:hidden">
-          <div className="max-h-[85vh] overflow-y-auto rounded-t-[6px] border-t border-[var(--outline)] bg-[var(--surface-low)] p-4 pb-8">
-            <div className="mb-3 flex items-center justify-between border-b border-[var(--outline-variant)] pb-2">
-              <span className="font-display text-2xl">Filter Workbench</span>
-              <button type="button" onClick={() => setMobileFiltersOpen(false)} className="btn-ghost p-1.5">
+        <div className="wi-dialog-backdrop fixed inset-0 z-50 flex flex-col justify-end lg:hidden" onClick={() => setMobileFiltersOpen(false)}>
+          <div
+            className="flex max-h-[86vh] flex-col rounded-t-[16px] border-t border-[var(--outline-variant)] bg-[var(--surface-low)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--outline-variant)] px-4 py-3">
+              <span className="font-display text-lg text-[var(--on-surface)]">Filter Workbench</span>
+              <button type="button" onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters" className="btn-ghost p-1.5">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <FilterWorkbench filter={filter} facets={facets} onChange={applyFilterPatch} />
-            <div className="mt-4">
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <FilterWorkbench filter={filter} facets={facets} onChange={applyFilterPatch} onReset={handleClear} />
+            </div>
+            <div className="border-t border-[var(--outline-variant)] bg-[var(--surface-low)] p-4 pb-6">
               <button type="button" onClick={() => setMobileFiltersOpen(false)} className="btn-primary w-full py-2.5 text-xs">
-                Show {meta.totalHits} Results
+                Show {meta.totalHits.toLocaleString()} results
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <ShelfDialog
+        open={saveShelfOpen}
+        mode="create"
+        initialName={activeShelfName ?? ''}
+        initialDescription={formatDsl(filter) || 'Custom WatchIndex filter'}
+        onClose={() => setSaveShelfOpen(false)}
+        onSubmit={async ({ name, description }) => {
+          const res = await api.createSavedFilter({
+            name,
+            description,
+            queryAst: filter,
+            isPinned: true,
+          });
+          setActiveShelfName(name);
+          const sp = new URLSearchParams();
+          sp.set('shelf', res.filterId);
+          setSearchParams(sp, { replace: true });
+          notify(`Saved Smart Shelf "${name}"`);
+        }}
+      />
     </div>
   );
 };

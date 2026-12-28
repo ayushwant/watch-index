@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, ShieldAlert } from 'lucide-react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Search, ShieldAlert } from 'lucide-react';
 import type { FacetBucket, FilterAST, MediaKind, PeopleRole } from '@watchindex/shared';
 
 interface FilterWorkbenchProps {
   filter: FilterAST;
   facets: Record<string, FacetBucket[]>;
   onChange: (next: Partial<FilterAST>) => void;
+  onReset: () => void;
 }
 
 const PRIMARY_KINDS: Array<{ id: MediaKind; label: string }> = [
@@ -63,6 +64,88 @@ const LANGUAGES = [
 
 const AWARDS = ['Oscar', 'Cannes', 'BAFTA', 'Venice', 'National Film'];
 
+const FILTER_GROUPS: Record<string, { keywords: string; keys: Array<keyof FilterAST> }> = {
+  'Format & Axis': {
+    keywords: 'movie film series miniseries short ova ona anime animation documentary india k-drama arthouse black and white format',
+    keys: ['kinds', 'excludeKinds', 'categories', 'excludeCategories', 'categoryMode', 'statuses'],
+  },
+  'Genres & Subgenres': {
+    keywords: `${GENRES.join(' ')} ${SUBGENRES.join(' ')} mood vibe match any all`,
+    keys: ['genres', 'excludeGenres', 'genreMode', 'subgenres', 'excludeSubgenres', 'subgenreMode'],
+  },
+  'Scores & Quality': {
+    keywords: 'imdb ratings votes critic rotten tomatoes metacritic hidden gems tmdb anilist score',
+    keys: ['minImdb', 'maxImdb', 'minVotes', 'maxVotes', 'minTmdb', 'minAnilist', 'minRt', 'minGem', 'hasCriticsScore', 'hiddenGemsOnly'],
+  },
+  Availability: {
+    keywords: 'provider streaming netflix prime video jiohotstar hotstar mubi apple tv crunchyroll sonyliv certification cert country region rent buy free',
+    keys: ['providers', 'providerMode', 'certifications'],
+  },
+  'Era & Runtime': {
+    keywords: 'year release date duration minutes runtime binge hours anime season decade short long',
+    keys: ['minYear', 'maxYear', 'minRuntime', 'maxRuntime', 'maxBingeHours', 'animeSeason'],
+  },
+  'Language & Origin': {
+    keywords: `${LANGUAGES.map((l) => l.label).join(' ')} language origin country`,
+    keys: ['languages', 'excludeLanguages', 'countries'],
+  },
+  'Pacing & Tone Spectrum': {
+    keywords: 'fast slow burn kinetic dark light tone mood pacing spectrum',
+    keys: ['minPacing', 'maxPacing', 'minTone', 'maxTone'],
+  },
+  'People & Collaborators': {
+    keywords: 'director cast crew writer screenwriter actor voice cinematographer composer creator collaborator people',
+    keys: ['people', 'peopleRole'],
+  },
+  'Studios, Tags & Anime': {
+    keywords: 'studio network spoiler blur tags anime rank demographic source material movement',
+    keys: ['studios', 'networks', 'tags', 'excludeTags', 'anilistMinRank', 'hideSpoilers', 'sourceMaterials', 'demographics', 'movements'],
+  },
+  'Awards & Print Flags': {
+    keywords: 'oscars cannes bafta venice award winner black and white standalone franchise',
+    keys: ['awards', 'winnerOnly', 'bwOnly', 'standaloneOnly'],
+  },
+  'My Watch Status': {
+    keywords: 'watched unwatched plan watching dropped favorite status personal',
+    keys: ['watchStatus'],
+  },
+};
+
+function countKeyActive(filter: FilterAST, key: keyof FilterAST): number {
+  const val = filter[key];
+  if (key === 'genreMode' || key === 'subgenreMode' || key === 'categoryMode') return 0;
+  if (key === 'providerMode') return val === 'any' ? 0 : 1;
+  if (key === 'peopleRole') return 0;
+  if (key === 'anilistMinRank') return val !== 60 ? 1 : 0;
+  if (key === 'hideSpoilers') return val === false ? 1 : 0;
+  if (key === 'watchStatus') return val === 'all' ? 0 : 1;
+  if (Array.isArray(val)) return val.length;
+  if (typeof val === 'boolean') return val ? 1 : 0;
+  if (typeof val === 'number') return 1;
+  if (typeof val === 'string') return val.trim() ? 1 : 0;
+  return 0;
+}
+
+export function countActiveFilters(filter: FilterAST): number {
+  let total = countKeyActive(filter, 'includeAdult');
+  for (const group of Object.values(FILTER_GROUPS)) {
+    for (const k of group.keys) {
+      total += countKeyActive(filter, k);
+    }
+  }
+  return total;
+}
+
+function matchesGroup(query: string, title: string, keywords: string): boolean {
+  if (!query) return true;
+  const hay = `${title} ${keywords}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((tok) => hay.includes(tok));
+}
+
 function cycleTriState(
   val: string,
   include: string[],
@@ -77,35 +160,70 @@ function cycleTriState(
   return { include: [...include, val], exclude };
 }
 
-const Accordion: React.FC<{ title: string; defaultOpen?: boolean; badge?: string; children: React.ReactNode }> = ({
-  title,
-  defaultOpen = false,
-  badge,
-  children,
-}) => {
+const WorkbenchContext = createContext<{ search: string; filter: FilterAST }>({
+  search: '',
+  filter: {} as FilterAST,
+});
+
+const FilterGroup: React.FC<{
+  title: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}> = ({ title, defaultOpen = false, children }) => {
+  const { search, filter } = useContext(WorkbenchContext);
   const [open, setOpen] = useState(defaultOpen);
+  const meta = FILTER_GROUPS[title];
+  const visible = meta ? matchesGroup(search, title, meta.keywords) : true;
+  const activeCount = useMemo(
+    () => (meta ? meta.keys.reduce((acc, k) => acc + countKeyActive(filter, k), 0) : 0),
+    [meta, filter],
+  );
+
+  if (!visible) return null;
+  const expanded = Boolean(search) || open;
+
   return (
-    <section className="border-b border-[var(--outline-variant)] py-3">
+    <section className="filter-group">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between text-left"
+        aria-expanded={expanded}
+        className="filter-group-toggle"
       >
-        <span className="flex items-center gap-2 font-mono-num text-[10px] uppercase tracking-[0.13em] text-[var(--on-surface)]">
-          {open ? <ChevronDown className="h-3.5 w-3.5 text-[var(--primary-text)]" /> : <ChevronRight className="h-3.5 w-3.5 text-[var(--on-surface-variant)]" />}
-          {title}
+        <span className="flex items-center gap-1.5">
+          {expanded ? (
+            <ChevronDown className="h-3.5 w-3.5 text-[var(--primary-text)]" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 text-[var(--on-surface-variant)]" />
+          )}
+          <span>{title}</span>
         </span>
-        {badge && <span className="font-mono-num text-[9px] text-[var(--primary-text)]">{badge}</span>}
+        {activeCount > 0 && <span className="filter-count">{activeCount}</span>}
       </button>
-      {open && <div className="mt-2.5">{children}</div>}
+      {expanded && <div className="pb-3 pt-0.5">{children}</div>}
     </section>
   );
 };
 
-export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({ filter, facets, onChange }) => {
+export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
+  filter,
+  facets,
+  onChange,
+  onReset,
+}) => {
+  const [search, setSearch] = useState('');
   const [personInput, setPersonInput] = useState('');
   const [studioInput, setStudioInput] = useState('');
+  const [networkInput, setNetworkInput] = useState('');
   const [tagInput, setTagInput] = useState('');
+
+  const trimmed = search.trim().toLowerCase();
+  const totalActive = countActiveFilters(filter);
+  const adultVisible = !trimmed || matchesGroup(trimmed, 'Content safety adult titles', 'adult imdb isadult 18+ mature');
+  const anyGroupMatches =
+    !trimmed ||
+    adultVisible ||
+    Object.entries(FILTER_GROUPS).some(([title, meta]) => matchesGroup(trimmed, title, meta.keywords));
 
   const facetCount = (key: string, val: string): number | undefined => {
     const match = (facets[key] ?? []).find((b) => b.value.toLowerCase() === val.toLowerCase());
@@ -116,600 +234,704 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({ filter, facets
   const certs = CERTS_BY_COUNTRY[filter.country] ?? CERTS_BY_COUNTRY.IN;
 
   return (
-    <div className="text-xs">
-      <p className="mb-2 border-b border-[var(--outline-variant)] pb-2 font-mono-num text-[9px] text-[var(--on-surface-variant)]">
-        Tip: Click chips to cycle <span className="text-[var(--primary-text)]">INCLUDE</span> →{' '}
-        <span className="text-[var(--error)]">EXCLUDE</span> → OFF
-      </p>
-
-      {/* Media Type & Axis */}
-      <Accordion title="Format & Axis" defaultOpen badge={filter.kinds.length + filter.categories.length ? `${filter.kinds.length + filter.categories.length}` : undefined}>
-        <div className="mb-2 flex flex-wrap gap-1">
-          {PRIMARY_KINDS.map((k) => {
-            const inc = filter.kinds.includes(k.id);
-            const exc = filter.excludeKinds.includes(k.id);
-            const cnt = facetCount('kind', k.id);
-            return (
-              <button
-                key={k.id}
-                type="button"
-                onClick={() => {
-                  const res = cycleTriState(k.id, filter.kinds, filter.excludeKinds);
-                  onChange({ kinds: res.include as MediaKind[], excludeKinds: res.exclude as MediaKind[], page: 1 });
-                }}
-                className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
-              >
-                <span>{k.label}</span>
-                {cnt !== undefined && <span className="font-mono-num text-[9px] opacity-70">{cnt}</span>}
-              </button>
-            );
-          })}
+    <WorkbenchContext.Provider value={{ search: trimmed, filter }}>
+      <div className="text-xs">
+        {/* Searchable Find a filter input */}
+        <div className="relative mb-2">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--on-surface-variant)]"
+          />
+          <input
+            type="search"
+            aria-label="Find a filter"
+            placeholder="Find a filter…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="wi-input w-full py-2 pl-8 pr-3 text-xs"
+          />
         </div>
-        <div className="flex flex-wrap gap-1">
-          {CATEGORIES.map((c) => {
-            const inc = filter.categories.includes(c.id);
-            const exc = filter.excludeCategories.includes(c.id);
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  const res = cycleTriState(c.id, filter.categories, filter.excludeCategories);
-                  onChange({ categories: res.include, excludeCategories: res.exclude, page: 1 });
-                }}
-                className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
-              >
-                {c.label}
-              </button>
-            );
-          })}
-        </div>
-      </Accordion>
 
-      {/* Genres & Subgenres */}
-      <Accordion title="Genres & Subgenres" defaultOpen badge={filter.genres.length + filter.subgenres.length ? `${filter.genres.length + filter.subgenres.length}` : undefined}>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="font-mono-num text-[9px] uppercase text-[var(--on-surface-variant)]">Genre Match</span>
-          <div className="flex gap-1">
-            {(['any', 'all'] as const).map((mode) => (
+        {/* Active filter count + quick reset */}
+        <div className="mb-2 flex min-h-6 items-center justify-between gap-2 text-[11px] text-[var(--on-surface-variant)]">
+          <span role="status" className="tabular-nums">
+            {totalActive > 0
+              ? `${totalActive} active ${totalActive === 1 ? 'filter' : 'filters'}`
+              : 'No filters applied'}
+          </span>
+          {totalActive > 0 && (
+            <button
+              type="button"
+              onClick={onReset}
+              className="font-medium text-[var(--primary-text)] hover:underline"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {/* Collapsible help guide for tri-state chips */}
+        <details className="filter-help mb-2.5 text-[11px] text-[var(--on-surface-variant)]">
+          <summary className="cursor-pointer font-medium text-[var(--on-surface)]">
+            How filter chips work
+          </summary>
+          <p className="mt-1.5">
+            Click once to include, twice to exclude, and a third time to clear.
+          </p>
+          <div className="mt-1.5 flex gap-1.5">
+            <span className="chip chip-active">Included</span>
+            <span className="chip chip-exclude">Excluded</span>
+          </div>
+        </details>
+
+        {!anyGroupMatches && (
+          <p className="py-3 text-xs text-[var(--on-surface-variant)]">
+            No filter groups match. Try “year”, “director”, or “Netflix”.
+          </p>
+        )}
+
+        {/* Common filter groups (default open) */}
+        <FilterGroup title="Format & Axis" defaultOpen>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {PRIMARY_KINDS.map((k) => {
+              const inc = filter.kinds.includes(k.id);
+              const exc = filter.excludeKinds.includes(k.id);
+              const cnt = facetCount('kind', k.id);
+              return (
+                <button
+                  key={k.id}
+                  type="button"
+                  aria-pressed={inc || exc}
+                  onClick={() => {
+                    const res = cycleTriState(k.id, filter.kinds, filter.excludeKinds);
+                    onChange({ kinds: res.include as MediaKind[], excludeKinds: res.exclude as MediaKind[], page: 1 });
+                  }}
+                  className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
+                >
+                  <span>{k.label}</span>
+                  {cnt !== undefined && <span className="text-[10px] tabular-nums opacity-70">{cnt.toLocaleString()}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Categories</span>
+            <div className="flex gap-1">
+              {(['any', 'all'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onChange({ categoryMode: mode, page: 1 })}
+                  className={`rounded-[6px] border px-1.5 py-0.5 text-[10px] font-medium ${
+                    filter.categoryMode === mode
+                      ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                      : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
+                  }`}
+                >
+                  Match {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {CATEGORIES.map((c) => {
+              const inc = filter.categories.includes(c.id);
+              const exc = filter.excludeCategories.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={inc || exc}
+                  onClick={() => {
+                    const res = cycleTriState(c.id, filter.categories, filter.excludeCategories);
+                    onChange({ categories: res.include, excludeCategories: res.exclude, page: 1 });
+                  }}
+                  className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        </FilterGroup>
+
+        <FilterGroup title="Genres & Subgenres" defaultOpen>
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Genre match</span>
+            <div className="flex gap-1">
+              {(['any', 'all'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onChange({ genreMode: mode, page: 1 })}
+                  className={`rounded-[6px] border px-1.5 py-0.5 text-[10px] font-medium ${
+                    filter.genreMode === mode
+                      ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                      : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
+                  }`}
+                >
+                  Match {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {GENRES.map((g) => {
+              const inc = filter.genres.includes(g);
+              const exc = filter.excludeGenres.includes(g);
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  aria-pressed={inc || exc}
+                  onClick={() => {
+                    const res = cycleTriState(g, filter.genres, filter.excludeGenres);
+                    onChange({ genres: res.include, excludeGenres: res.exclude, page: 1 });
+                  }}
+                  className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
+                >
+                  {g}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Subgenres & vibes</span>
+            <div className="flex gap-1">
+              {(['any', 'all'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onChange({ subgenreMode: mode, page: 1 })}
+                  className={`rounded-[6px] border px-1.5 py-0.5 text-[10px] font-medium ${
+                    filter.subgenreMode === mode
+                      ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                      : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
+                  }`}
+                >
+                  Match {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SUBGENRES.map((s) => {
+              const inc = filter.subgenres.includes(s);
+              const exc = filter.excludeSubgenres.includes(s);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={inc || exc}
+                  onClick={() => {
+                    const res = cycleTriState(s, filter.subgenres, filter.excludeSubgenres);
+                    onChange({ subgenres: res.include, excludeSubgenres: res.exclude, page: 1 });
+                  }}
+                  className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+        </FilterGroup>
+
+        <FilterGroup title="Scores & Quality" defaultOpen>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="text-[11px] text-[var(--on-surface-variant)]">IMDb min</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                placeholder="e.g. 7.5"
+                value={filter.minImdb ?? ''}
+                onChange={(e) => onChange({ minImdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-[var(--on-surface-variant)]">IMDb max</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                placeholder="10.0"
+                value={filter.maxImdb ?? ''}
+                onChange={(e) => onChange({ maxImdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-[var(--on-surface-variant)]">Votes min</span>
+              <input
+                type="number"
+                step={1000}
+                placeholder="e.g. 5000"
+                value={filter.minVotes ?? ''}
+                onChange={(e) => onChange({ minVotes: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-[var(--on-surface-variant)]">RT % min</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="e.g. 80"
+                value={filter.minRt ?? ''}
+                onChange={(e) => onChange({ minRt: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+          </div>
+          <div className="mt-2.5 space-y-1.5">
+            <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--on-surface)]">
+              <span>Hidden gems (IMDb ≥ 7.6, ≤ 120k votes)</span>
+              <input
+                type="checkbox"
+                checked={filter.hiddenGemsOnly}
+                onChange={(e) => onChange({ hiddenGemsOnly: e.target.checked, page: 1 })}
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--on-surface)]">
+              <span>Has critics score (RT / Metacritic)</span>
+              <input
+                type="checkbox"
+                checked={filter.hasCriticsScore}
+                onChange={(e) => onChange({ hasCriticsScore: e.target.checked, page: 1 })}
+              />
+            </label>
+          </div>
+        </FilterGroup>
+
+        <FilterGroup title="Availability" defaultOpen>
+          <div className="mb-2 flex flex-wrap gap-1">
+            {(['any', 'flatrate', 'free', 'rent', 'buy'] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
-                onClick={() => onChange({ genreMode: mode, page: 1 })}
-                className={`rounded-[2px] border px-1.5 py-0.5 font-mono-num text-[9px] uppercase ${
-                  filter.genreMode === mode ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-variant)]'
+                onClick={() => onChange({ providerMode: mode, page: 1 })}
+                className={`rounded-[6px] border px-2 py-0.5 text-[11px] font-medium capitalize ${
+                  filter.providerMode === mode
+                    ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                    : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
                 }`}
               >
-                {mode}
+                {mode === 'flatrate' ? 'Stream' : mode}
               </button>
             ))}
           </div>
-        </div>
-        <div className="mb-3 flex flex-wrap gap-1">
-          {GENRES.map((g) => {
-            const inc = filter.genres.includes(g);
-            const exc = filter.excludeGenres.includes(g);
-            return (
-              <button
-                key={g}
-                type="button"
-                onClick={() => {
-                  const res = cycleTriState(g, filter.genres, filter.excludeGenres);
-                  onChange({ genres: res.include, excludeGenres: res.exclude, page: 1 });
-                }}
-                className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
-              >
-                {g}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mb-1.5 font-mono-num text-[9px] uppercase text-[var(--on-surface-variant)]">Subgenres & Vibes</div>
-        <div className="flex flex-wrap gap-1">
-          {SUBGENRES.map((s) => {
-            const inc = filter.subgenres.includes(s);
-            const exc = filter.excludeSubgenres.includes(s);
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  const res = cycleTriState(s, filter.subgenres, filter.excludeSubgenres);
-                  onChange({ subgenres: res.include, excludeSubgenres: res.exclude, page: 1 });
-                }}
-                className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
-              >
-                {s}
-              </button>
-            );
-          })}
-        </div>
-      </Accordion>
+          <div className="flex flex-wrap gap-1.5">
+            {providers.map((p) => {
+              const active = filter.providers.includes(p);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onChange({
+                      providers: active ? filter.providers.filter((x) => x !== p) : [...filter.providers, p],
+                      page: 1,
+                    })
+                  }
+                  className={`chip ${active ? 'chip-active' : ''}`}
+                >
+                  {p}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Cert ({filter.country}):</span>
+            {certs.map((c) => {
+              const active = filter.certifications.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onChange({
+                      certifications: active
+                        ? filter.certifications.filter((x) => x !== c)
+                        : [...filter.certifications, c],
+                      page: 1,
+                    })
+                  }
+                  className={`chip tabular-nums ${active ? 'chip-active' : ''}`}
+                >
+                  {c}
+                </button>
+              );
+            })}
+          </div>
+        </FilterGroup>
 
-      {/* Ratings & Hidden Gems */}
-      <Accordion title="Scores & Quality" defaultOpen>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block">
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">IMDb Min</span>
+        {/* Advanced filter groups (collapsed by default, auto-expanded on search) */}
+        <FilterGroup title="Era & Runtime">
+          <div className="grid grid-cols-2 gap-2">
+            <label>
+              <span className="text-[11px] text-[var(--on-surface-variant)]">Year from</span>
+              <input
+                type="number"
+                min={1890}
+                max={2035}
+                placeholder="1950"
+                value={filter.minYear ?? ''}
+                onChange={(e) => onChange({ minYear: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+            <label>
+              <span className="text-[11px] text-[var(--on-surface-variant)]">Year to</span>
+              <input
+                type="number"
+                min={1890}
+                max={2035}
+                placeholder="2026"
+                value={filter.maxYear ?? ''}
+                onChange={(e) => onChange({ maxYear: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+            <label>
+              <span className="text-[11px] text-[var(--on-surface-variant)]">Min (min)</span>
+              <input
+                type="number"
+                placeholder="0"
+                value={filter.minRuntime ?? ''}
+                onChange={(e) => onChange({ minRuntime: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+            <label>
+              <span className="text-[11px] text-[var(--on-surface-variant)]">Max (min)</span>
+              <input
+                type="number"
+                placeholder="100"
+                value={filter.maxRuntime ?? ''}
+                onChange={(e) => onChange({ maxRuntime: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </label>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {[90, 100, 120].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onChange({ maxRuntime: filter.maxRuntime === m ? null : m, page: 1 })}
+                className={`chip tabular-nums ${filter.maxRuntime === m ? 'chip-active' : ''}`}
+              >
+                ≤ {m}m
+              </button>
+            ))}
+            {[1990, 2000, 2010, 2020].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() =>
+                  onChange({
+                    minYear: filter.minYear === d ? null : d,
+                    maxYear: filter.minYear === d ? null : d + 9,
+                    page: 1,
+                  })
+                }
+                className={`chip tabular-nums ${filter.minYear === d && filter.maxYear === d + 9 ? 'chip-active' : ''}`}
+              >
+                {d}s
+              </button>
+            ))}
+          </div>
+          <label className="mt-2.5 block">
+            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+              <span>Max binge hours (series/anime)</span>
+              <span className="tabular-nums">{filter.maxBingeHours ? `≤ ${filter.maxBingeHours}h` : 'Any'}</span>
+            </div>
             <input
-              type="number"
+              type="range"
               min={0}
-              max={10}
-              step={0.1}
-              placeholder="e.g. 7.5"
-              value={filter.minImdb ?? ''}
-              onChange={(e) => onChange({ minImdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
+              max={40}
+              step={1}
+              value={filter.maxBingeHours ?? 0}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                onChange({ maxBingeHours: v === 0 ? null : v, page: 1 });
+              }}
+              className="mt-1 w-full"
             />
           </label>
+        </FilterGroup>
+
+        <FilterGroup title="Language & Origin">
+          <div className="flex flex-wrap gap-1.5">
+            {LANGUAGES.map((l) => {
+              const inc = filter.languages.includes(l.code);
+              const exc = filter.excludeLanguages.includes(l.code);
+              return (
+                <button
+                  key={l.code}
+                  type="button"
+                  aria-pressed={inc || exc}
+                  onClick={() => {
+                    const res = cycleTriState(l.code, filter.languages, filter.excludeLanguages);
+                    onChange({ languages: res.include, excludeLanguages: res.exclude, page: 1 });
+                  }}
+                  className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
+                >
+                  {l.label}
+                </button>
+              );
+            })}
+          </div>
+        </FilterGroup>
+
+        <FilterGroup title="Pacing & Tone Spectrum">
           <label className="block">
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">IMDb Max</span>
+            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+              <span>Slow burn</span>
+              <span className="tabular-nums">Kinetic ≤ {filter.maxPacing ?? 100}</span>
+            </div>
             <input
-              type="number"
-              min={0}
-              max={10}
-              step={0.1}
-              placeholder="10.0"
-              value={filter.maxImdb ?? ''}
-              onChange={(e) => onChange({ maxImdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
-            />
-          </label>
-          <label className="block">
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">Votes Min</span>
-            <input
-              type="number"
-              step={1000}
-              placeholder="e.g. 5000"
-              value={filter.minVotes ?? ''}
-              onChange={(e) => onChange({ minVotes: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
-            />
-          </label>
-          <label className="block">
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">RT % Min</span>
-            <input
-              type="number"
-              min={0}
+              type="range"
+              min={10}
               max={100}
-              placeholder="e.g. 80"
-              value={filter.minRt ?? ''}
-              onChange={(e) => onChange({ minRt: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
+              step={5}
+              value={filter.maxPacing ?? 100}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                onChange({ maxPacing: v === 100 ? null : v, page: 1 });
+              }}
+              className="mt-1 w-full"
             />
           </label>
-        </div>
-        <div className="mt-2 space-y-1.5">
-          <label className="flex cursor-pointer items-center justify-between text-[11px]">
-            <span>Hidden Gems (IMDb ≥ 7.6, ≤ 120k votes)</span>
+          <label className="mt-2.5 block">
+            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+              <span>Light / warm</span>
+              <span className="tabular-nums">Dark / bleak ≤ {filter.maxTone ?? 100}</span>
+            </div>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={filter.maxTone ?? 100}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                onChange({ maxTone: v === 100 ? null : v, page: 1 });
+              }}
+              className="mt-1 w-full"
+            />
+          </label>
+        </FilterGroup>
+
+        <FilterGroup title="People & Collaborators">
+          <select
+            value={filter.peopleRole}
+            onChange={(e) => onChange({ peopleRole: e.target.value as PeopleRole, page: 1 })}
+            className="wi-input mb-2 w-full px-2.5 py-1.5 text-xs"
+          >
+            <option value="any">Any role</option>
+            <option value="director">Director</option>
+            <option value="writer">Screenwriter</option>
+            <option value="creator">Creator / Showrunner</option>
+            <option value="composer">Composer</option>
+            <option value="cinematographer">Cinematographer</option>
+            <option value="actor">Actor</option>
+            <option value="voice_actor">Voice actor</option>
+          </select>
+          <form
+            className="flex gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const val = personInput.trim();
+              if (!val) return;
+              onChange({ people: [...new Set([...filter.people, val])], page: 1 });
+              setPersonInput('');
+            }}
+          >
+            <input
+              value={personInput}
+              onChange={(e) => setPersonInput(e.target.value)}
+              placeholder="e.g. Wong Kar-wai"
+              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+            />
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+          </form>
+          {filter.people.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {filter.people.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => onChange({ people: filter.people.filter((x) => x !== p), page: 1 })}
+                  className="chip chip-active"
+                >
+                  {p} ×
+                </button>
+              ))}
+            </div>
+          )}
+        </FilterGroup>
+
+        <FilterGroup title="Studios, Tags & Anime">
+          <form
+            className="mb-2 flex gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!studioInput.trim()) return;
+              onChange({ studios: [...new Set([...filter.studios, studioInput.trim()])], page: 1 });
+              setStudioInput('');
+            }}
+          >
+            <input
+              value={studioInput}
+              onChange={(e) => setStudioInput(e.target.value)}
+              placeholder="Studio (e.g. A24, Madhouse)"
+              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+            />
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+          </form>
+          <form
+            className="mb-2 flex gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!networkInput.trim()) return;
+              onChange({ networks: [...new Set([...filter.networks, networkInput.trim()])], page: 1 });
+              setNetworkInput('');
+            }}
+          >
+            <input
+              value={networkInput}
+              onChange={(e) => setNetworkInput(e.target.value)}
+              placeholder="Network (e.g. HBO, tvN)"
+              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+            />
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+          </form>
+          <form
+            className="mb-2 flex gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!tagInput.trim()) return;
+              onChange({ tags: [...new Set([...filter.tags, tagInput.trim()])], page: 1 });
+              setTagInput('');
+            }}
+          >
+            <input
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              placeholder="Tag / motif (e.g. Dreams)"
+              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+            />
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+          </form>
+          <label className="mb-2 block">
+            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+              <span>AniList min tag rank</span>
+              <span className="tabular-nums">{filter.anilistMinRank}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={95}
+              step={5}
+              value={filter.anilistMinRank}
+              onChange={(e) => onChange({ anilistMinRank: Number(e.target.value), page: 1 })}
+              className="mt-1 w-full"
+            />
+          </label>
+          <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--on-surface)]">
+            <span>Blur spoiler tags</span>
             <input
               type="checkbox"
-              checked={filter.hiddenGemsOnly}
-              onChange={(e) => onChange({ hiddenGemsOnly: e.target.checked, page: 1 })}
+              checked={filter.hideSpoilers}
+              onChange={(e) => onChange({ hideSpoilers: e.target.checked, page: 1 })}
             />
           </label>
-          <label className="flex cursor-pointer items-center justify-between text-[11px]">
-            <span>Has Critics Score (RT / Metacritic)</span>
-            <input
-              type="checkbox"
-              checked={filter.hasCriticsScore}
-              onChange={(e) => onChange({ hasCriticsScore: e.target.checked, page: 1 })}
-            />
-          </label>
-        </div>
-      </Accordion>
+        </FilterGroup>
 
-      {/* Era & Runtime */}
-      <Accordion title="Era & Runtime">
-        <div className="grid grid-cols-2 gap-2">
-          <label>
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">Year From</span>
-            <input
-              type="number"
-              min={1890}
-              max={2035}
-              placeholder="1950"
-              value={filter.minYear ?? ''}
-              onChange={(e) => onChange({ minYear: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
-            />
-          </label>
-          <label>
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">Year To</span>
-            <input
-              type="number"
-              min={1890}
-              max={2035}
-              placeholder="2026"
-              value={filter.maxYear ?? ''}
-              onChange={(e) => onChange({ maxYear: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
-            />
-          </label>
-          <label>
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">Min (min)</span>
-            <input
-              type="number"
-              placeholder="0"
-              value={filter.minRuntime ?? ''}
-              onChange={(e) => onChange({ minRuntime: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
-            />
-          </label>
-          <label>
-            <span className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">Max (min)</span>
-            <input
-              type="number"
-              placeholder="100"
-              value={filter.maxRuntime ?? ''}
-              onChange={(e) => onChange({ maxRuntime: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-              className="wi-input mt-0.5 w-full px-2 py-1 font-mono-num text-xs"
-            />
-          </label>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {[90, 100, 120].map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onChange({ maxRuntime: filter.maxRuntime === m ? null : m, page: 1 })}
-              className={`chip font-mono-num ${filter.maxRuntime === m ? 'chip-active' : ''}`}
-            >
-              ≤ {m}m
-            </button>
-          ))}
-          {[1990, 2000, 2010, 2020].map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() =>
-                onChange({
-                  minYear: filter.minYear === d ? null : d,
-                  maxYear: filter.minYear === d ? null : d + 9,
-                  page: 1,
-                })
-              }
-              className={`chip font-mono-num ${filter.minYear === d && filter.maxYear === d + 9 ? 'chip-active' : ''}`}
-            >
-              {d}s
-            </button>
-          ))}
-        </div>
-        <label className="mt-2.5 block">
-          <div className="flex justify-between font-mono-num text-[9px] text-[var(--on-surface-variant)]">
-            <span>Max Binge Hours (Series/Anime)</span>
-            <span>{filter.maxBingeHours ? `≤ ${filter.maxBingeHours}h` : 'Any'}</span>
+        <FilterGroup title="Awards & Print Flags">
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {AWARDS.map((a) => {
+              const active = filter.awards.includes(a);
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onChange({
+                      awards: active ? filter.awards.filter((x) => x !== a) : [...filter.awards, a],
+                      page: 1,
+                    })
+                  }
+                  className={`chip ${active ? 'chip-active' : ''}`}
+                >
+                  {a}
+                </button>
+              );
+            })}
           </div>
-          <input
-            type="range"
-            min={0}
-            max={40}
-            step={1}
-            value={filter.maxBingeHours ?? 0}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              onChange({ maxBingeHours: v === 0 ? null : v, page: 1 });
-            }}
-            className="mt-1 w-full"
-          />
-        </label>
-      </Accordion>
-
-      {/* Availability & Region (Default IN) */}
-      <Accordion title={`Availability · ${filter.country}`} defaultOpen>
-        <div className="mb-2 flex gap-1">
-          {(['any', 'flatrate', 'free', 'rent'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => onChange({ providerMode: mode, page: 1 })}
-              className={`rounded-[2px] border px-1.5 py-0.5 font-mono-num text-[9px] uppercase ${
-                filter.providerMode === mode ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-variant)]'
-              }`}
-            >
-              {mode === 'flatrate' ? 'Stream' : mode}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {providers.map((p) => {
-            const active = filter.providers.includes(p);
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() =>
-                  onChange({
-                    providers: active ? filter.providers.filter((x) => x !== p) : [...filter.providers, p],
-                    page: 1,
-                  })
-                }
-                className={`chip ${active ? 'chip-active' : ''}`}
-              >
-                {p}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-2.5 flex items-center gap-1">
-          <span className="mr-1 font-mono-num text-[9px] text-[var(--on-surface-variant)]">Cert:</span>
-          {certs.map((c) => {
-            const active = filter.certifications.includes(c);
-            return (
-              <button
-                key={c}
-                type="button"
-                onClick={() =>
-                  onChange({
-                    certifications: active ? filter.certifications.filter((x) => x !== c) : [...filter.certifications, c],
-                    page: 1,
-                  })
-                }
-                className={`chip font-mono-num ${active ? 'chip-active' : ''}`}
-              >
-                {c}
-              </button>
-            );
-          })}
-        </div>
-      </Accordion>
-
-      {/* Languages */}
-      <Accordion title="Language & Origin">
-        <div className="flex flex-wrap gap-1">
-          {LANGUAGES.map((l) => {
-            const inc = filter.languages.includes(l.code);
-            const exc = filter.excludeLanguages.includes(l.code);
-            return (
-              <button
-                key={l.code}
-                type="button"
-                onClick={() => {
-                  const res = cycleTriState(l.code, filter.languages, filter.excludeLanguages);
-                  onChange({ languages: res.include, excludeLanguages: res.exclude, page: 1 });
-                }}
-                className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
-              >
-                {l.label}
-              </button>
-            );
-          })}
-        </div>
-      </Accordion>
-
-      {/* Vibe & Pacing Spectrum */}
-      <Accordion title="Pacing & Tone Spectrum">
-        <label className="block">
-          <div className="flex justify-between font-mono-num text-[9px] text-[var(--on-surface-variant)]">
-            <span>Slow Burn</span>
-            <span>Kinetic ≤ {filter.maxPacing ?? 100}</span>
+          <div className="space-y-1.5 text-xs text-[var(--on-surface)]">
+            <label className="flex cursor-pointer items-center justify-between">
+              <span>Winners only</span>
+              <input type="checkbox" checked={filter.winnerOnly} onChange={(e) => onChange({ winnerOnly: e.target.checked, page: 1 })} />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between">
+              <span>Black & white print</span>
+              <input type="checkbox" checked={filter.bwOnly} onChange={(e) => onChange({ bwOnly: e.target.checked, page: 1 })} />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between">
+              <span>Standalone only (no franchise)</span>
+              <input type="checkbox" checked={filter.standaloneOnly} onChange={(e) => onChange({ standaloneOnly: e.target.checked, page: 1 })} />
+            </label>
           </div>
-          <input
-            type="range"
-            min={10}
-            max={100}
-            step={5}
-            value={filter.maxPacing ?? 100}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              onChange({ maxPacing: v === 100 ? null : v, page: 1 });
-            }}
-            className="mt-1 w-full"
-          />
-        </label>
-        <label className="mt-2 block">
-          <div className="flex justify-between font-mono-num text-[9px] text-[var(--on-surface-variant)]">
-            <span>Light / Warm</span>
-            <span>Dark / Bleak ≤ {filter.maxTone ?? 100}</span>
-          </div>
-          <input
-            type="range"
-            min={10}
-            max={100}
-            step={5}
-            value={filter.maxTone ?? 100}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              onChange({ maxTone: v === 100 ? null : v, page: 1 });
-            }}
-            className="mt-1 w-full"
-          />
-        </label>
-      </Accordion>
+        </FilterGroup>
 
-      {/* People & Crew AND Matching */}
-      <Accordion title="People & Collaborators">
-        <select
-          value={filter.peopleRole}
-          onChange={(e) => onChange({ peopleRole: e.target.value as PeopleRole, page: 1 })}
-          className="wi-input mb-1.5 w-full px-2 py-1 text-xs"
-        >
-          <option value="any">Any Role</option>
-          <option value="director">Director</option>
-          <option value="writer">Screenwriter</option>
-          <option value="creator">Creator / Showrunner</option>
-          <option value="composer">Composer</option>
-          <option value="cinematographer">Cinematographer</option>
-          <option value="actor">Actor</option>
-          <option value="voice_actor">Voice Actor</option>
-        </select>
-        <form
-          className="flex gap-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const val = personInput.trim();
-            if (!val) return;
-            onChange({ people: [...new Set([...filter.people, val])], page: 1 });
-            setPersonInput('');
-          }}
-        >
-          <input
-            value={personInput}
-            onChange={(e) => setPersonInput(e.target.value)}
-            placeholder="e.g. Wong Kar-wai"
-            className="wi-input flex-1 px-2 py-1 text-xs"
-          />
-          <button type="submit" className="btn-ghost px-2 py-1 font-mono-num text-[10px]">Add</button>
-        </form>
-        {filter.people.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {filter.people.map((p) => (
+        <FilterGroup title="My Watch Status">
+          <div className="flex flex-wrap gap-1.5">
+            {(['all', 'unwatched', 'plan', 'watching', 'watched', 'dropped', 'favorite'] as const).map((st) => (
               <button
-                key={p}
+                key={st}
                 type="button"
-                onClick={() => onChange({ people: filter.people.filter((x) => x !== p), page: 1 })}
-                className="chip chip-active"
+                aria-pressed={filter.watchStatus === st}
+                onClick={() => onChange({ watchStatus: st, page: 1 })}
+                className={`chip capitalize ${filter.watchStatus === st ? 'chip-active' : ''}`}
               >
-                {p} ×
+                {st}
               </button>
             ))}
+          </div>
+        </FilterGroup>
+
+        {adultVisible && (
+          <div className="mt-3 rounded-[10px] border border-[var(--outline-variant)] bg-[var(--surface-container)] p-2.5">
+            <label className="flex cursor-pointer items-start justify-between gap-2 text-xs">
+              <span className="flex items-start gap-2">
+                <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
+                <span>
+                  <span className="block font-semibold text-[var(--on-surface)]">Include IMDb isAdult = 1</span>
+                  <span className="block text-[11px] text-[var(--on-surface-variant)]">
+                    Off by default. Mainstream A/R titles always show.
+                  </span>
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={filter.includeAdult}
+                onChange={(e) => onChange({ includeAdult: e.target.checked, page: 1 })}
+                className="mt-0.5"
+              />
+            </label>
           </div>
         )}
-      </Accordion>
-
-      {/* Studios, Tags & AniList Discipline */}
-      <Accordion title="Studios, Tags & Anime">
-        <form
-          className="mb-2 flex gap-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!studioInput.trim()) return;
-            onChange({ studios: [...new Set([...filter.studios, studioInput.trim()])], page: 1 });
-            setStudioInput('');
-          }}
-        >
-          <input
-            value={studioInput}
-            onChange={(e) => setStudioInput(e.target.value)}
-            placeholder="Studio (e.g. A24, Madhouse)"
-            className="wi-input flex-1 px-2 py-1 text-xs"
-          />
-          <button type="submit" className="btn-ghost px-2 py-1 font-mono-num text-[10px]">Add</button>
-        </form>
-        <form
-          className="mb-2 flex gap-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!tagInput.trim()) return;
-            onChange({ tags: [...new Set([...filter.tags, tagInput.trim()])], page: 1 });
-            setTagInput('');
-          }}
-        >
-          <input
-            value={tagInput}
-            onChange={(e) => setTagInput(e.target.value)}
-            placeholder="Tag / motif (e.g. Dreams)"
-            className="wi-input flex-1 px-2 py-1 text-xs"
-          />
-          <button type="submit" className="btn-ghost px-2 py-1 font-mono-num text-[10px]">Add</button>
-        </form>
-        <label className="mb-2 block">
-          <div className="flex justify-between font-mono-num text-[9px] text-[var(--on-surface-variant)]">
-            <span>AniList Min Tag Rank</span>
-            <span>{filter.anilistMinRank}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={95}
-            step={5}
-            value={filter.anilistMinRank}
-            onChange={(e) => onChange({ anilistMinRank: Number(e.target.value), page: 1 })}
-            className="mt-1 w-full"
-          />
-        </label>
-        <label className="flex cursor-pointer items-center justify-between text-[11px]">
-          <span>Blur Spoiler Tags</span>
-          <input
-            type="checkbox"
-            checked={filter.hideSpoilers}
-            onChange={(e) => onChange({ hideSpoilers: e.target.checked, page: 1 })}
-          />
-        </label>
-      </Accordion>
-
-      {/* Awards & Format Flags */}
-      <Accordion title="Awards & Print Flags">
-        <div className="mb-2 flex flex-wrap gap-1">
-          {AWARDS.map((a) => {
-            const active = filter.awards.includes(a);
-            return (
-              <button
-                key={a}
-                type="button"
-                onClick={() =>
-                  onChange({
-                    awards: active ? filter.awards.filter((x) => x !== a) : [...filter.awards, a],
-                    page: 1,
-                  })
-                }
-                className={`chip ${active ? 'chip-active' : ''}`}
-              >
-                {a}
-              </button>
-            );
-          })}
-        </div>
-        <div className="space-y-1.5 text-[11px]">
-          <label className="flex cursor-pointer items-center justify-between">
-            <span>Winners Only</span>
-            <input type="checkbox" checked={filter.winnerOnly} onChange={(e) => onChange({ winnerOnly: e.target.checked, page: 1 })} />
-          </label>
-          <label className="flex cursor-pointer items-center justify-between">
-            <span>Black & White Print</span>
-            <input type="checkbox" checked={filter.bwOnly} onChange={(e) => onChange({ bwOnly: e.target.checked, page: 1 })} />
-          </label>
-          <label className="flex cursor-pointer items-center justify-between">
-            <span>Standalone Only (no franchise)</span>
-            <input type="checkbox" checked={filter.standaloneOnly} onChange={(e) => onChange({ standaloneOnly: e.target.checked, page: 1 })} />
-          </label>
-        </div>
-      </Accordion>
-
-      {/* Household Status */}
-      <Accordion title="Household Status">
-        <div className="mb-2 flex flex-wrap gap-1">
-          {(['all', 'unwatched', 'plan', 'watching', 'watched', 'favorite'] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => onChange({ watchStatus: st, page: 1 })}
-              className={`chip capitalize ${filter.watchStatus === st ? 'chip-active' : ''}`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
-        <label className="flex cursor-pointer items-center justify-between text-[11px]">
-          <span>Unwatched by everyone</span>
-          <input
-            type="checkbox"
-            checked={filter.unwatchedByAll}
-            onChange={(e) => onChange({ unwatchedByAll: e.target.checked, page: 1 })}
-          />
-        </label>
-      </Accordion>
-
-      {/* Adult index toggle (off by default) */}
-      <div className="mt-3 rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-2.5">
-        <label className="flex cursor-pointer items-start justify-between gap-2 text-[11px]">
-          <span className="flex items-start gap-2">
-            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
-            <span>
-              <span className="block font-medium text-[var(--on-surface)]">Include IMDb isAdult = 1</span>
-              <span className="block text-[10px] text-[var(--on-surface-variant)]">
-                Off by default. Mainstream A/R titles always show.
-              </span>
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            checked={filter.includeAdult}
-            onChange={(e) => onChange({ includeAdult: e.target.checked, page: 1 })}
-            className="mt-0.5"
-          />
-        </label>
       </div>
-    </div>
+    </WorkbenchContext.Provider>
   );
 };

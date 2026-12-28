@@ -3,17 +3,16 @@ import { z } from 'zod';
 export const CountryCodeSchema = z.enum(['IN', 'US', 'UK']);
 export type CountryCode = z.infer<typeof CountryCodeSchema>;
 
-export const ThemeModeSchema = z.enum(['dark', 'light', 'system']);
-export type ThemeMode = z.infer<typeof ThemeModeSchema>;
+export const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
-export const PaletteIdSchema = z.enum([
-  'projector-amber',
-  'sea-teal',
-  'crimson-velvet',
-  'cobalt-slate',
-  'moss-olive',
-]);
-export type PaletteId = z.infer<typeof PaletteIdSchema>;
+export const ThemePrefsSchema = z.object({
+  accent: HexColorSchema.default('#2c5ab0'),
+  page: HexColorSchema.default('#f6f8fb'),
+  adaptive: z.boolean().default(false),
+  strength: z.number().int().min(0).max(100).default(22),
+  imageColor: z.union([HexColorSchema, z.literal('')]).default(''),
+});
+export type ThemePrefs = z.infer<typeof ThemePrefsSchema>;
 
 export const MediaKindSchema = z.enum([
   'movie',
@@ -134,8 +133,6 @@ export const FilterASTSchema = z.object({
   country: CountryCodeSchema.default('IN'),
 
   watchStatus: z.enum(['all', 'unwatched', 'watched', 'watching', 'plan', 'dropped', 'favorite']).default('all'),
-  unwatchedByAll: z.boolean().default(false),
-  ratedMinByGroup: z.number().min(0).max(10).nullable().default(null),
 
   sort: SortKeySchema.default('weighted'),
   page: z.number().int().min(1).default(1),
@@ -152,17 +149,6 @@ export interface UserTitleState {
   progressEp: number | null;
   note: string | null;
   updatedAt: string | null;
-}
-
-export interface HouseholdEntry {
-  userId: string;
-  displayName: string;
-  email: string;
-  status: WatchStatus | null;
-  rating: number | null;
-  isFavorite: boolean;
-  progressEp: number | null;
-  note: string | null;
 }
 
 export interface TitleSummary {
@@ -212,9 +198,6 @@ export interface TitleSummary {
   backdropPath: string | null;
   anilistCoverUrl: string | null;
   me: UserTitleState;
-  householdAvg: number | null;
-  unwatchedCount: number;
-  householdSize: number;
 }
 
 export interface AnimeCour {
@@ -250,19 +233,16 @@ export interface TitleDetail extends TitleSummary {
   allProviders: Record<string, Array<{ name: string; mode: string }>>;
   awardDetails: Array<{ body: string; category: string; year: number | null; result: string }>;
   animeCours: AnimeCour[];
-  household: HouseholdEntry[];
   related: TitleSummary[];
 }
 
 export interface UserProfile {
   userId: string;
-  email: string;
   displayName: string;
   role: 'admin' | 'member';
   defaultCountry: CountryCode;
-  themeMode: ThemeMode;
-  colorPalette: PaletteId;
   archivalPlatesOnly: boolean;
+  themePrefs: ThemePrefs;
 }
 
 export interface SourceHealth {
@@ -295,9 +275,8 @@ export interface SearchResponse {
 export const UserPreferencesPatchSchema = z.object({
   displayName: z.string().min(1).max(60).optional(),
   defaultCountry: CountryCodeSchema.optional(),
-  themeMode: ThemeModeSchema.optional(),
-  colorPalette: PaletteIdSchema.optional(),
   archivalPlatesOnly: z.boolean().optional(),
+  themePrefs: ThemePrefsSchema.partial().optional(),
 });
 
 export const TitleStatePatchSchema = z.object({
@@ -311,7 +290,6 @@ export const TitleStatePatchSchema = z.object({
 export const CreateListSchema = z.object({
   name: z.string().min(1).max(80),
   description: z.string().max(300).default(''),
-  visibility: z.enum(['shared', 'private']).default('shared'),
   uids: z.array(z.number().int()).default([]),
 });
 
@@ -320,6 +298,13 @@ export const CreateSavedFilterSchema = z.object({
   description: z.string().max(240).default(''),
   queryAst: FilterASTSchema,
   isPinned: z.boolean().default(false),
+});
+
+export const UpdateSavedFilterSchema = z.object({
+  name: z.string().min(1).max(80).optional(),
+  description: z.string().max(240).optional(),
+  queryAst: FilterASTSchema.optional(),
+  isPinned: z.boolean().optional(),
 });
 
 export function normalizeMediaKind(raw: string): MediaKind {
@@ -335,7 +320,11 @@ export function normalizeMediaKind(raw: string): MediaKind {
   return 'music_video';
 }
 
-export function formatRuntimeLabel(runtimeMin: number | null, episodeCount: number | null, totalBingeMin: number | null): string {
+export function formatRuntimeLabel(
+  runtimeMin: number | null,
+  episodeCount: number | null,
+  totalBingeMin: number | null,
+): string {
   if (episodeCount && episodeCount > 0) {
     const total = totalBingeMin ?? (runtimeMin ? runtimeMin * episodeCount : null);
     if (total) {

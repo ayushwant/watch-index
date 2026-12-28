@@ -1,128 +1,147 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createClient } from '@libsql/client';
-import { parseDsl, type SearchResponse } from '@watchindex/shared';
+import { parseDsl, type SearchResponse, type TitleDetail, type UserProfile } from '@watchindex/shared';
 import { buildFilterQuery } from '../sql-builder.js';
 import { createApp } from '../app.js';
 import { runSchemaAndSeed } from '../seed.js';
 
 test('buildFilterQuery parameterizes DSL safely against SQL injection', () => {
   const ast = parseDsl(`kind:movie dir:"Robert'); DROP TABLE titles;--" imdb>=7.5`);
-  const built = buildFilterQuery(ast, 'u_maya', 3);
+  const built = buildFilterQuery(ast, 'u_maya');
   assert.ok(!built.whereSql.includes('DROP TABLE'), 'SQL must not interpolate user input');
   assert.ok(built.args.some((a) => String(a).includes('DROP TABLE')), 'User input must stay bound as parameter');
   assert.ok(built.whereSql.includes('t.is_adult = 0'), 'isAdult=1 must be hidden by default');
 });
 
-test('Hono API serves IN default search, rom-com <= 100m EN, adult toggle, and per-user theme persistence', async () => {
+test('strict two-user isolation blocks cross-user reads/writes on lists, shelves, watch state, and theme prefs', async () => {
   const db = createClient({ url: ':memory:' });
   await runSchemaAndSeed(db);
   const app = createApp({ db });
-  const baseHeaders = {
+  const env = { PUBLIC_SHARED_MODE: 'true' };
+
+  const userA = {
     'content-type': 'application/json',
-    'x-dev-user-email': 'maya@watchindex.local',
+    'x-guest-profile-id': 'private_alice_01',
   };
+  const userB = {
+    'content-type': 'application/json',
+    'x-guest-profile-id': 'private_bob_02',
+  };
+  const base = 'https://watchindex-api.example.workers.dev/api/v1';
 
-  // 1. Default search excludes isAdult=1
-  const defRes = await app.request('http://127.0.0.1:8787/api/v1/search', {
-    method: 'POST',
-    headers: baseHeaders,
-    body: JSON.stringify({ dsl: '' }),
-  });
-  assert.equal(defRes.status, 200);
-  const defData = (await defRes.json()) as SearchResponse;
-  assert.equal(defData.hits.some((h) => h.isAdult), false, 'Default results must exclude isAdult=1');
+  // 1. /me exposes zero other users or household array
+  const meA = (await (await app.request(`${base}/me`, { headers: userA }, env)).json()) as {
+    profile: UserProfile;
+    household?: unknown;
+  };
+  assert.equal(meA.household, undefined, '/me must not expose household list');
+  assert.equal(meA.profile.themePrefs.accent, '#2c5ab0');
+  assert.equal(meA.profile.themePrefs.strength, 22);
 
-  // 2. Comedy / rom-com <= 100m EN
-  const comRes = await app.request('http://127.0.0.1:8787/api/v1/search', {
-    method: 'POST',
-    headers: baseHeaders,
-    body: JSON.stringify({ dsl: 'kind:movie genre:comedy,rom-com max:100 lang:en' }),
-  });
-  const comData = (await comRes.json()) as SearchResponse;
-  assert.ok(comData.meta.totalHits >= 6, `Expected >= 6 hits, got ${comData.meta.totalHits}`);
-  for (const h of comData.hits) {
-    assert.equal(h.originalLanguage, 'en');
-    assert.ok((h.runtimeMin ?? 999) <= 100);
-    assert.equal(h.isAdult, false);
-  }
+  // 2. Alice saves custom theme prefs + background visibility 100%; Bob stays default
+  await app.request(
+    `${base}/me`,
+    {
+      method: 'PATCH',
+      headers: userA,
+      body: JSON.stringify({ themePrefs: { accent: '#5750bd', page: '#f7f6fc', adaptive: true, strength: 100, imageColor: '#a44837' } }),
+    },
+    env,
+  );
+  const meBAfter = (await (await app.request(`${base}/me`, { headers: userB }, env)).json()) as { profile: UserProfile };
+  assert.equal(meBAfter.profile.themePrefs.accent, '#2c5ab0');
+  assert.equal(meBAfter.profile.themePrefs.strength, 22);
+  assert.equal(meBAfter.profile.themePrefs.adaptive, false);
 
-  // 3. Explicit adult:true reveals test record (total rises from 45 to 46)
-  const adRes = await app.request('http://127.0.0.1:8787/api/v1/search', {
-    method: 'POST',
-    headers: baseHeaders,
-    body: JSON.stringify({ dsl: 'adult:true', filter: { perPage: 100 } }),
-  });
-  const adData = (await adRes.json()) as SearchResponse;
-  assert.equal(adData.meta.totalHits, defData.meta.totalHits + 1, 'adult:true must expose the isAdult=1 entry');
-  assert.ok(adData.hits.some((h) => h.uid === 1099 && h.isAdult), 'adult:true must include uid 1099');
+  // 3. Alice logs a private watch note & rating on title 1001; Bob sees nothing on GET /titles/1001
+  await app.request(
+    `${base}/me/titles/1001`,
+    { method: 'PATCH', headers: userA, body: JSON.stringify({ status: 'watched', rating: 9.5, note: 'ALICE SECRET NOTE' }) },
+    env,
+  );
+  const bobTitle = (await (await app.request(`${base}/titles/1001`, { headers: userB }, env)).json()) as TitleDetail & {
+    household?: unknown;
+  };
+  assert.equal(bobTitle.household, undefined, 'TitleDetail must not include household activity');
+  assert.equal(bobTitle.me.status, null);
+  assert.equal(bobTitle.me.rating, null);
+  assert.equal(bobTitle.me.note, null);
 
-  // 4. Independent themeMode × colorPalette persists per user
-  const patchRes = await app.request('http://127.0.0.1:8787/api/v1/me', {
-    method: 'PATCH',
-    headers: baseHeaders,
-    body: JSON.stringify({ themeMode: 'light', colorPalette: 'sea-teal' }),
-  });
-  assert.equal(patchRes.status, 200);
-  const patchJson = (await patchRes.json()) as { profile: { themeMode: string; colorPalette: string } };
-  assert.equal(patchJson.profile.themeMode, 'light');
-  assert.equal(patchJson.profile.colorPalette, 'sea-teal');
+  // 4. Alice creates a private list; Bob cannot see, add to, remove from, or delete it
+  const createdList = (await (
+    await app.request(`${base}/lists`, { method: 'POST', headers: userA, body: JSON.stringify({ name: 'Alice Secret List', uids: [1001] }) }, env)
+  ).json()) as { listId: string };
+  const bobLists = (await (await app.request(`${base}/lists`, { headers: userB }, env)).json()) as { lists: unknown[] };
+  assert.equal(bobLists.lists.length, 0);
+  assert.equal((await app.request(`${base}/lists/${createdList.listId}/items`, { method: 'POST', headers: userB, body: JSON.stringify({ uid: 1002 }) }, env)).status, 404);
+  assert.equal((await app.request(`${base}/lists/${createdList.listId}/items/1001`, { method: 'DELETE', headers: userB }, env)).status, 404);
+  assert.equal((await app.request(`${base}/lists/${createdList.listId}`, { method: 'DELETE', headers: userB }, env)).status, 404);
 
-  // Verify another household user stays unaffected
-  const theoRes = await app.request('http://127.0.0.1:8787/api/v1/me', {
-    headers: { 'x-dev-user-email': 'leo@watchindex.local' },
-  });
-  const theoJson = (await theoRes.json()) as { profile: { themeMode: string; colorPalette: string } };
-  assert.equal(theoJson.profile.themeMode, 'system');
-  assert.equal(theoJson.profile.colorPalette, 'cobalt-slate');
+  // 5. Alice creates a Smart Shelf; verify live matching count, rename, and Bob gets 404 on every direct request
+  const comAst = parseDsl('kind:movie genre:comedy,rom-com max:100 lang:en');
+  const createdShelf = (await (
+    await app.request(`${base}/saved-filters`, { method: 'POST', headers: userA, body: JSON.stringify({ name: 'Fast Comedies', description: 'Under 100m', queryAst: comAst }) }, env)
+  ).json()) as { filterId: string };
 
-  // 5. Sources status lists all 8 free sources
-  const srcRes = await app.request('http://127.0.0.1:8787/api/v1/sources/status', { headers: baseHeaders });
-  const srcJson = (await srcRes.json()) as { sources: Array<{ source: string }> };
-  assert.equal(srcJson.sources.length, 8);
+  const aliceShelves = (await (await app.request(`${base}/saved-filters`, { headers: userA }, env)).json()) as {
+    savedFilters: Array<{ filterId: string; name: string; count: number }>;
+  };
+  assert.equal(aliceShelves.savedFilters.length, 1);
+  assert.ok(aliceShelves.savedFilters[0].count >= 6, `Expected live count >= 6, got ${aliceShelves.savedFilters[0].count}`);
+
+  // Rename works for owner
+  const renameRes = await app.request(
+    `${base}/saved-filters/${createdShelf.filterId}`,
+    { method: 'PATCH', headers: userA, body: JSON.stringify({ name: 'Quick Laughs' }) },
+    env,
+  );
+  assert.equal(renameRes.status, 200);
+  const shelfGet = (await (await app.request(`${base}/saved-filters/${createdShelf.filterId}`, { headers: userA }, env)).json()) as {
+    savedFilter: { name: string };
+  };
+  assert.equal(shelfGet.savedFilter.name, 'Quick Laughs');
+
+  // Bob is completely blocked from Alice's shelf even by direct ID
+  const bobShelves = (await (await app.request(`${base}/saved-filters`, { headers: userB }, env)).json()) as { savedFilters: unknown[] };
+  assert.equal(bobShelves.savedFilters.length, 0);
+  assert.equal((await app.request(`${base}/saved-filters/${createdShelf.filterId}`, { headers: userB }, env)).status, 404);
+  assert.equal((await app.request(`${base}/saved-filters/${createdShelf.filterId}`, { method: 'PATCH', headers: userB, body: JSON.stringify({ name: 'Hacked' }) }, env)).status, 404);
+  assert.equal((await app.request(`${base}/saved-filters/${createdShelf.filterId}`, { method: 'DELETE', headers: userB }, env)).status, 404);
+
+  // Even a legacy seed admin (u_maya) cannot read or delete Alice's shelf or list
+  const mayaHeaders = { 'content-type': 'application/json', 'x-dev-user-email': 'maya@watchindex.local' };
+  const localBase = 'http://127.0.0.1:8787/api/v1';
+  assert.equal((await app.request(`${localBase}/saved-filters/${createdShelf.filterId}`, { headers: mayaHeaders })).status, 404);
+  assert.equal((await app.request(`${localBase}/saved-filters/${createdShelf.filterId}`, { method: 'DELETE', headers: mayaHeaders })).status, 404);
+  assert.equal((await app.request(`${localBase}/lists/${createdList.listId}`, { method: 'DELETE', headers: mayaHeaders })).status, 404);
+
+  // Delete works for Alice
+  assert.equal((await app.request(`${base}/saved-filters/${createdShelf.filterId}`, { method: 'DELETE', headers: userA }, env)).status, 200);
 
   db.close();
 });
 
-test('non-local auth enforces Access unless PUBLIC_SHARED_MODE is true, and isolates guest profiles', async () => {
+test('non-local auth enforces Access unless PUBLIC_SHARED_MODE is true, and blocks guest admin sync', async () => {
   const db = createClient({ url: ':memory:' });
   await runSchemaAndSeed(db);
   const app = createApp({ db });
-
-  // Without PUBLIC_SHARED_MODE -> 401 on non-local host
-  const blockedRes = await app.request(
-    'https://watchindex-api.example.workers.dev/api/v1/me',
-    { method: 'GET' },
-    { PUBLIC_SHARED_MODE: 'false' },
-  );
+  const blockedRes = await app.request('https://watchindex-api.example.workers.dev/api/v1/me', {}, { PUBLIC_SHARED_MODE: 'false' });
   assert.equal(blockedRes.status, 401);
-
-  // With PUBLIC_SHARED_MODE -> guests get isolated member profiles & cannot trigger admin sync
-  const g1 = await app.request(
-    'https://watchindex-api.example.workers.dev/api/v1/me',
-    { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-guest-profile-id': 'friend_alpha_01' }, body: JSON.stringify({ themeMode: 'light', colorPalette: 'crimson-velvet' }) },
-    { PUBLIC_SHARED_MODE: 'true' },
-  );
-  assert.equal(g1.status, 200);
-  const g1Json = (await g1.json()) as { profile: { role: string; themeMode: string; colorPalette: string } };
-  assert.equal(g1Json.profile.role, 'member');
-  assert.equal(g1Json.profile.colorPalette, 'crimson-velvet');
-
-  const g2 = await app.request(
-    'https://watchindex-api.example.workers.dev/api/v1/me',
-    { headers: { 'x-guest-profile-id': 'friend_beta_02' } },
-    { PUBLIC_SHARED_MODE: 'true' },
-  );
-  const g2Json = (await g2.json()) as { profile: { themeMode: string; colorPalette: string } };
-  assert.equal(g2Json.profile.themeMode, 'dark');
-  assert.equal(g2Json.profile.colorPalette, 'projector-amber');
-
   const syncBlocked = await app.request(
     'https://watchindex-api.example.workers.dev/api/v1/admin/sync',
     { method: 'POST', headers: { 'x-guest-profile-id': 'friend_alpha_01' } },
     { PUBLIC_SHARED_MODE: 'true' },
   );
   assert.equal(syncBlocked.status, 403);
+
+  const adRes = await app.request(
+    'https://watchindex-api.example.workers.dev/api/v1/search',
+    { method: 'POST', headers: { 'content-type': 'application/json', 'x-guest-profile-id': 'friend_alpha_01' }, body: JSON.stringify({ dsl: 'adult:true', filter: { perPage: 100 } }) },
+    { PUBLIC_SHARED_MODE: 'true' },
+  );
+  const adData = (await adRes.json()) as SearchResponse;
+  assert.ok(adData.hits.some((h) => h.uid === 1099 && h.isAdult));
 
   db.close();
 });

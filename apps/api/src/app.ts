@@ -2,8 +2,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Client } from '@libsql/client';
 import type { AppVariables, Env } from './env.js';
-import { getWorkerDb } from './db.js';
-import { resolveHouseholdUser } from './auth.js';
+import { getWorkerDb, ensureUsersThemeColumns } from './db.js';
+import { resolveUser } from './auth.js';
 import { searchRoutes } from './routes/search.js';
 import { titleRoutes } from './routes/titles.js';
 import { userRoutes } from './routes/user.js';
@@ -33,7 +33,8 @@ export function createApp(options?: { db?: Client; resolveDb?: (env: Env) => Cli
         await next();
         return;
       }
-      const user = await resolveHouseholdUser(db, c.req.raw.headers, c.req.url, c.env ?? {});
+      await ensureUsersThemeColumns(db);
+      const user = await resolveUser(db, c.req.raw.headers, c.req.url, c.env ?? {});
       c.set('user', user);
       await next();
     } catch (err) {

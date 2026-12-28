@@ -1,6 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { Monitor, Moon, Palette, Sun, Check } from 'lucide-react';
-import { PALETTE_LIST, contrastRatio, type CountryCode, type ThemeMode } from '@watchindex/shared';
+import React, { useEffect, useRef, useState } from 'react';
+import { CATALOG_PALETTES, type CountryCode } from '@watchindex/shared';
 import { useApp } from '../theme';
 
 interface ThemePopoverProps {
@@ -8,38 +7,30 @@ interface ThemePopoverProps {
   onClose: () => void;
 }
 
-const MODES: Array<{ id: ThemeMode; label: string; icon: React.ReactNode }> = [
-  { id: 'dark', label: 'Dark', icon: <Moon className="h-3.5 w-3.5" /> },
-  { id: 'light', label: 'Light', icon: <Sun className="h-3.5 w-3.5" /> },
-  { id: 'system', label: 'System', icon: <Monitor className="h-3.5 w-3.5" /> },
-];
-
 const COUNTRIES: Array<{ code: CountryCode; label: string }> = [
-  { code: 'IN', label: 'India (IN)' },
-  { code: 'US', label: 'USA (US)' },
-  { code: 'UK', label: 'UK (UK)' },
+  { code: 'IN', label: 'IN' },
+  { code: 'US', label: 'US' },
+  { code: 'UK', label: 'UK' },
 ];
 
 export const ThemePopover: React.FC<ThemePopoverProps> = ({ open, onClose }) => {
   const {
-    profile,
-    household,
-    themeMode,
-    resolvedPolarity,
-    colorPalette,
+    themePrefs,
+    wallpaperImage,
+    wallpaperError,
     country,
     archivalPlatesOnly,
-    setThemeMode,
-    setColorPalette,
+    updateThemePrefs,
+    setWallpaperFile,
+    removeWallpaper,
+    resetAppearance,
     setCountry,
     setArchivalPlatesOnly,
-    switchDevProfile,
   } = useApp();
 
   const ref = useRef<HTMLDivElement>(null);
-  const isLocalHost =
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const [preparing, setPreparing] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -59,110 +50,158 @@ export const ThemePopover: React.FC<ThemePopoverProps> = ({ open, onClose }) => 
 
   if (!open) return null;
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    setLocalError(null);
+    setPreparing(true);
+    try {
+      await setWallpaperFile(file);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Could not open image.');
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const errMsg = localError || wallpaperError;
+
   return (
-    <div
+    <section
       ref={ref}
       role="dialog"
-      aria-label="Screening room appearance and profile settings"
-      className="panel-elevated animate-enter absolute right-0 top-full z-50 mt-2 w-[320px] max-w-[92vw] p-4"
+      aria-label="Theme"
+      className="theme-menu panel-elevated animate-enter absolute right-0 top-full z-50 mt-2 space-y-4 p-4"
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[var(--outline-variant)] pb-2.5">
-        <div className="flex items-center gap-2">
-          <Palette className="h-4 w-4 text-[var(--primary-text)]" />
-          <span className="font-mono-num text-[11px] uppercase tracking-[0.12em] text-[var(--on-surface)]">
-            Appearance & Profile
-          </span>
-        </div>
-        <span className="font-mono-num text-[10px] text-[var(--on-surface-variant)]">
-          Saved · {profile?.displayName ?? 'Local'}
-        </span>
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--outline-variant)] pb-2.5">
+        <h2 className="font-display text-lg text-[var(--on-surface)]">Theme</h2>
+        <button type="button" className="btn-ghost px-2.5 py-1 text-xs" onClick={onClose}>
+          Close
+        </button>
       </div>
 
-      {/* Polarity mode: independent of palette */}
-      <div className="mb-4">
-        <label className="mb-1.5 block font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--on-surface-variant)]">
-          Polarity Mode
-        </label>
-        <div className="grid grid-cols-3 gap-1.5">
-          {MODES.map((m) => {
-            const active = themeMode === m.id;
+      {/* Approved Light Palettes */}
+      <fieldset>
+        <legend className="mb-2 text-xs font-semibold text-[var(--on-surface)]">Light palettes</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {CATALOG_PALETTES.map((preset) => {
+            const active =
+              !themePrefs.adaptive &&
+              themePrefs.accent.toLowerCase() === preset.accent.toLowerCase() &&
+              themePrefs.page.toLowerCase() === preset.page.toLowerCase();
             return (
               <button
-                key={m.id}
+                key={preset.id}
                 type="button"
-                onClick={() => setThemeMode(m.id)}
                 aria-pressed={active}
-                className={`flex items-center justify-center gap-1.5 rounded-[2px] border px-2 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
-                    : 'border-[var(--outline-variant)] bg-[var(--surface-dim)] text-[var(--on-surface-variant)] hover:border-[var(--outline)] hover:text-[var(--on-surface)]'
-                }`}
+                onClick={() =>
+                  updateThemePrefs({ accent: preset.accent, page: preset.page, adaptive: false })
+                }
+                className="theme-preset btn-ghost flex items-center gap-2 px-2.5 py-2 text-left text-xs"
               >
-                {m.icon}
-                <span>{m.label}</span>
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-3 shrink-0 rounded-full border border-black/10"
+                  style={{ backgroundColor: preset.accent }}
+                />
+                <span className="truncate">{preset.name}</span>
               </button>
             );
           })}
         </div>
-        {themeMode === 'system' && (
-          <p className="mt-1 font-mono-num text-[10px] text-[var(--on-surface-variant)]">
-            Following OS preference → currently {resolvedPolarity}
-          </p>
+      </fieldset>
+
+      {/* Custom Accent & Page Colors */}
+      <fieldset className="grid grid-cols-2 gap-2">
+        <legend className="mb-2 text-xs font-semibold text-[var(--on-surface)]">Custom colors</legend>
+        <label className="theme-color text-xs text-[var(--on-surface)]">
+          <span>Accent</span>
+          <input
+            type="color"
+            aria-label="Custom accent color"
+            value={themePrefs.accent}
+            onChange={(e) => updateThemePrefs({ accent: e.target.value, adaptive: false })}
+          />
+        </label>
+        <label className="theme-color text-xs text-[var(--on-surface)]">
+          <span>Page</span>
+          <input
+            type="color"
+            aria-label="Custom page color"
+            value={themePrefs.page}
+            onChange={(e) => updateThemePrefs({ page: e.target.value, adaptive: false })}
+          />
+        </label>
+      </fieldset>
+
+      {/* Background Image Upload, Palette Matching, & 0–100% Visibility Slider */}
+      <fieldset className="space-y-2.5 border-t border-[var(--outline-variant)] pt-3">
+        <legend className="text-xs font-semibold text-[var(--on-surface)]">Background image</legend>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="theme-upload btn-ghost inline-flex cursor-pointer items-center justify-center px-3 py-1.5 text-xs">
+            <span>{preparing ? 'Preparing image…' : wallpaperImage ? 'Replace image' : 'Upload image'}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              aria-label="Upload background image"
+              className="sr-only"
+              disabled={preparing}
+              onChange={(e) => void handleFileChange(e)}
+            />
+          </label>
+          {wallpaperImage && (
+            <button
+              type="button"
+              className="text-xs font-medium text-[var(--error)] hover:underline"
+              onClick={removeWallpaper}
+            >
+              Remove image
+            </button>
+          )}
+        </div>
+
+        {wallpaperImage && (
+          <div className="space-y-2.5 rounded-[8px] border border-[var(--outline-variant)] bg-[var(--surface-container)] p-2.5">
+            <label className="flex cursor-pointer items-start gap-2 text-xs text-[var(--on-surface)]">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={themePrefs.adaptive}
+                onChange={(e) => updateThemePrefs({ adaptive: e.target.checked })}
+              />
+              <span>Match interface colors to the image</span>
+            </label>
+
+            <label className="grid gap-1 text-xs text-[var(--on-surface)]">
+              <span className="flex items-center justify-between">
+                <span>Image visibility</span>
+                <span className="font-mono-num text-[11px] font-semibold text-[var(--primary-text)]">
+                  {themePrefs.strength}%
+                </span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                aria-label="Image visibility"
+                value={themePrefs.strength}
+                onChange={(e) => updateThemePrefs({ strength: Number(e.target.value) })}
+              />
+            </label>
+          </div>
         )}
-      </div>
 
-      {/* 5 Editorial Palettes (independent from Dark/Light/System) */}
-      <div className="mb-4">
-        <label className="mb-1.5 block font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--on-surface-variant)]">
-          Color Palette (WCAG AA Checked)
-        </label>
-        <div className="space-y-1.5">
-          {PALETTE_LIST.map((pal) => {
-            const active = colorPalette === pal.id;
-            const tok = pal[resolvedPolarity];
-            const ratio = contrastRatio(tok.onSurface, tok.surface);
-            const btnRatio = contrastRatio(tok.onPrimary, tok.primary);
-            return (
-              <button
-                key={pal.id}
-                type="button"
-                onClick={() => setColorPalette(pal.id)}
-                aria-pressed={active}
-                className={`flex w-full items-center justify-between rounded-[2px] border px-2.5 py-2 text-left transition-colors ${
-                  active
-                    ? 'border-[var(--primary)] bg-[var(--primary-soft)]'
-                    : 'border-[var(--outline-variant)] bg-[var(--surface-dim)] hover:border-[var(--outline)]'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="flex shrink-0 items-center">
-                    <span
-                      className="h-4 w-4 rounded-[2px] border border-black/20"
-                      style={{ backgroundColor: tok.surface }}
-                    />
-                    <span
-                      className="-ml-1.5 h-4 w-4 rounded-[2px] border border-black/20"
-                      style={{ backgroundColor: tok.primary }}
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-[var(--on-surface)]">{pal.name}</div>
-                    <div className="font-mono-num text-[9px] text-[var(--on-surface-variant)]">
-                      AA {ratio}:1 text · {btnRatio}:1 btn
-                    </div>
-                  </div>
-                </div>
-                {active && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--primary-text)]" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+        <p className="text-[11px] text-[var(--on-surface-variant)]">
+          Your image stays private in this browser.
+        </p>
+      </fieldset>
 
-      {/* Default Availability Country */}
-      <div className="mb-3 border-t border-[var(--outline-variant)] pt-3">
-        <label className="mb-1.5 block font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--on-surface-variant)]">
-          Availability & Certs Region
+      {/* Availability & Certs Region */}
+      <div className="border-t border-[var(--outline-variant)] pt-3">
+        <label className="mb-1.5 block text-xs font-semibold text-[var(--on-surface)]">
+          Availability & certs region
         </label>
         <div className="grid grid-cols-3 gap-1.5">
           {COUNTRIES.map((c) => (
@@ -170,24 +209,24 @@ export const ThemePopover: React.FC<ThemePopoverProps> = ({ open, onClose }) => 
               key={c.code}
               type="button"
               onClick={() => setCountry(c.code)}
-              className={`rounded-[2px] border px-2 py-1 font-mono-num text-[11px] ${
+              className={`rounded-[7px] border px-2 py-1.5 text-xs font-medium transition-colors ${
                 country === c.code
                   ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
-                  : 'border-[var(--outline-variant)] bg-[var(--surface-dim)] text-[var(--on-surface-variant)] hover:text-[var(--on-surface)]'
+                  : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)] hover:text-[var(--on-surface)]'
               }`}
             >
-              {c.code}
+              {c.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Poster Images / Archival Plates toggle */}
-      <label className="mb-3 flex cursor-pointer items-center justify-between border-t border-[var(--outline-variant)] pt-3 text-xs">
+      {/* Poster Images toggle */}
+      <label className="flex cursor-pointer items-center justify-between border-t border-[var(--outline-variant)] pt-3 text-xs">
         <span>
-          <span className="block font-medium text-[var(--on-surface)]">Load Poster Images</span>
-          <span className="block text-[10px] text-[var(--on-surface-variant)]">
-            TMDB & AniList CDNs (off = instant Archival Plates)
+          <span className="block font-semibold text-[var(--on-surface)]">Load poster images</span>
+          <span className="block text-[11px] text-[var(--on-surface-variant)]">
+            TMDB & AniList CDNs (off = clean text plates)
           </span>
         </span>
         <input
@@ -198,29 +237,19 @@ export const ThemePopover: React.FC<ThemePopoverProps> = ({ open, onClose }) => 
         />
       </label>
 
-      {/* Local-only household switcher to verify independent per-profile preferences */}
-      {isLocalHost && household.length > 1 && (
-        <div className="border-t border-[var(--outline-variant)] pt-3">
-          <div className="mb-1.5 font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--on-surface-variant)]">
-            Household Profile (Local Dev Switch)
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {household.map((member) => {
-              const active = profile?.email === member.email;
-              return (
-                <button
-                  key={member.userId}
-                  type="button"
-                  onClick={() => void switchDevProfile(member.email)}
-                  className={`chip ${active ? 'chip-active' : ''}`}
-                >
-                  {member.displayName}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {errMsg && (
+        <p role="status" className="text-xs text-[var(--error)]">
+          {errMsg}
+        </p>
       )}
-    </div>
+
+      <button
+        type="button"
+        className="btn-ghost w-full py-2 text-xs font-medium"
+        onClick={resetAppearance}
+      >
+        Reset appearance
+      </button>
+    </section>
   );
 };

@@ -38,12 +38,15 @@ export async function runSchemaAndSeed(db: Client): Promise<{ titles: number; ad
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   await db.executeMultiple(schemaSql);
 
-  // Seed household profiles (independent mode × palette preferences!)
+  // Seed sample user profiles (strictly private individual accounts)
   for (const u of SEED_USERS) {
     await db.execute({
-      sql: `INSERT OR IGNORE INTO users (user_id, email, display_name, role, default_country, theme_mode, color_palette, archival_plates_only)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
-      args: [u.userId, u.email, u.displayName, u.role, u.defaultCountry, u.themeMode, u.colorPalette],
+      sql: `INSERT OR IGNORE INTO users (
+              user_id, email, display_name, role, default_country,
+              theme_mode, color_palette, archival_plates_only,
+              theme_accent, theme_page, theme_adaptive, theme_strength, theme_image_color
+            ) VALUES (?, ?, ?, ?, ?, 'light', 'catalog-blue', 0, '#2c5ab0', '#f6f8fb', 0, 22, '')`,
+      args: [u.userId, u.email, u.displayName, u.role, u.defaultCountry],
     });
   }
 
@@ -288,11 +291,11 @@ export async function runSchemaAndSeed(db: Client): Promise<{ titles: number; ad
     });
   }
 
-  // Seed Smart Shelves & Shared Lists
+  // Seed personal Smart Shelves & Lists
   const shelves = [
-    { id: 'shf_weeknight_comedy', owner: 'u_maya', name: 'English Comedies <= 100m', desc: 'Fast comedies and rom-coms ready for tonight', dsl: 'kind:movie genre:comedy,rom-com max:100 lang:en', pinned: 1 },
+    { id: 'shf_weeknight_comedy', owner: 'u_maya', name: 'English Comedies ≤ 100m', desc: 'Fast comedies and rom-coms ready for tonight', dsl: 'kind:movie genre:comedy,rom-com max:100 lang:en', pinned: 1 },
     { id: 'shf_anime_canon', owner: 'u_theo', name: 'Top Anime (Spoiler-Safe)', desc: 'High-rated anime series and films with spoiler blur', dsl: 'kind:anime imdb>=8.0', pinned: 1 },
-    { id: 'shf_india_hidden', owner: 'u_maya', name: 'Hidden Gems · Unwatched', desc: 'IMDb >= 7.6 with focused vote counts', dsl: 'gem:true unwatched:all', pinned: 0 },
+    { id: 'shf_india_hidden', owner: 'u_maya', name: 'Hidden Gems · Unwatched', desc: 'IMDb ≥ 7.6 with focused vote counts', dsl: 'gem:true status:unwatched', pinned: 0 },
   ];
   for (const sh of shelves) {
     await db.execute({
@@ -303,8 +306,8 @@ export async function runSchemaAndSeed(db: Client): Promise<{ titles: number; ad
   }
 
   const lists = [
-    { id: 'lst_sunday_noir', owner: 'u_maya', name: 'Sunday Screening · Rain & Neon', desc: 'Late-night moody crime, noir, and longing', vis: 'shared', uids: [1001, 1002, 1044] },
-    { id: 'lst_quick_laughs', owner: 'u_theo', name: 'Quick Laughs Under 100m', desc: 'Tight runtime comedies everyone can finish', vis: 'shared', uids: [1037, 1038] },
+    { id: 'lst_sunday_noir', owner: 'u_maya', name: 'Sunday Screening · Rain & Neon', desc: 'Late-night moody crime, noir, and longing', vis: 'private', uids: [1001, 1002, 1044] },
+    { id: 'lst_quick_laughs', owner: 'u_theo', name: 'Quick Laughs Under 100m', desc: 'Tight runtime comedies to finish in one sitting', vis: 'private', uids: [1037, 1038] },
   ];
   for (const lst of lists) {
     await db.execute({
