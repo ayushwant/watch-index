@@ -1,38 +1,29 @@
 <!doctype html>
-<html lang="en" data-mode="dark" data-palette="projector-amber">
+<html lang="en" data-mode="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WatchIndex — The Screening Room</title>
+    <title>WatchIndex · Personal Catalog</title>
     <meta
       name="description"
-      content="Private household film, television, and anime discovery index with precision multi-facet filtering."
+      content="Private film, television, and anime discovery catalog with precision multi-facet filtering."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Source+Code+Pro:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <script>
       (function () {
         try {
-          var mode = localStorage.getItem('wi_theme_mode') || 'dark';
-          var palette = localStorage.getItem('wi_color_palette') || 'projector-amber';
-          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
-          var bgMap = {
-            'projector-amber': { dark: '#171512', light: '#F3ECE0', fgDark: '#F3ECE0', fgLight: '#171512' },
-            'sea-teal': { dark: '#0F1617', light: '#EEF5F4', fgDark: '#EAF3F2', fgLight: '#101B1B' },
-            'crimson-velvet': { dark: '#171113', light: '#F7F0EE', fgDark: '#F5ECEF', fgLight: '#1D1316' },
-            'cobalt-slate': { dark: '#11151C', light: '#F0F3F8', fgDark: '#ECF0F7', fgLight: '#111824' },
-            'moss-olive': { dark: '#131612', light: '#F2F4EC', fgDark: '#EEF2E9', fgLight: '#151A12' }
-          };
-          var p = bgMap[palette] || bgMap['projector-amber'];
-          document.documentElement.setAttribute('data-mode', resolved);
-          document.documentElement.setAttribute('data-palette', palette);
-          document.documentElement.style.backgroundColor = resolved === 'dark' ? p.dark : p.light;
-          document.documentElement.style.color = resolved === 'dark' ? p.fgDark : p.fgLight;
+          var prefs = JSON.parse(localStorage.getItem('wi_last_theme_prefs') || 'null');
+          if (prefs && typeof prefs.page === 'string' && /^#[0-9a-f]{6}$/i.test(prefs.page)) {
+            document.documentElement.style.backgroundColor = prefs.page;
+          } else {
+            document.documentElement.style.backgroundColor = '#f6f8fb';
+          }
+          document.documentElement.style.color = '#1a2a43';
         } catch (e) {}
       })();
     </script>

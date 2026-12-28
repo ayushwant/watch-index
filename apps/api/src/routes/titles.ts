@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { CountryCodeSchema, type AnimeCour, type HouseholdEntry, type TitleDetail, type WatchStatus } from '@watchindex/shared';
+import { CountryCodeSchema, type AnimeCour, type TitleDetail } from '@watchindex/shared';
 import type { AppVariables, Env } from '../env.js';
 import { hydrateTitleSummaries } from '../hydration.js';
 
@@ -30,12 +30,9 @@ titleRoutes.get('/titles/:uid', async (c) => {
   }
   const row = rowRes.rows[0] as unknown as Record<string, unknown>;
 
-  const usersRes = await db.execute('SELECT user_id, display_name, email FROM users ORDER BY display_name ASC');
-  const householdSize = Math.max(1, usersRes.rows.length);
+  const [summary] = await hydrateTitleSummaries(db, [row], country, user.userId);
 
-  const [summary] = await hydrateTitleSummaries(db, [row], country, user.userId, householdSize);
-
-  const [creditsRes, tagsRes, certsRes, provRes, awardsRes, locsRes, coursRes, stateRes, relatedRes] = await Promise.all([
+  const [creditsRes, tagsRes, certsRes, provRes, awardsRes, locsRes, coursRes, relatedRes] = await Promise.all([
     db.execute({
       sql: `SELECT p.person_id, p.name, tc.role, tc.character_name, tc.billing_order
             FROM title_credits tc
@@ -57,7 +54,6 @@ titleRoutes.get('/titles/:uid', async (c) => {
     db.execute({ sql: 'SELECT body, category, year, result FROM title_awards WHERE uid = ? ORDER BY year DESC', args: [uid] }),
     db.execute({ sql: 'SELECT loc_type, label FROM title_locations WHERE uid = ?', args: [uid] }),
     db.execute({ sql: 'SELECT title, format, season, season_year, episodes, score, relation_order, episodes_json FROM anime_cours WHERE uid = ? ORDER BY relation_order ASC', args: [uid] }),
-    db.execute({ sql: 'SELECT user_id, status, rating, is_favorite, progress_ep, note FROM user_title_state WHERE uid = ?', args: [uid] }),
     row.collection_id
       ? db.execute({ sql: 'SELECT * FROM titles WHERE collection_id = ? AND uid != ? AND is_adult = 0 ORDER BY release_year ASC LIMIT 8', args: [Number(row.collection_id), uid] })
       : db.execute({
@@ -82,23 +78,6 @@ titleRoutes.get('/titles/:uid', async (c) => {
     allProviders[cc] = arr;
   }
 
-  const stateByUser = new Map<string, Record<string, unknown>>();
-  for (const r of stateRes.rows) stateByUser.set(String(r.user_id), r as unknown as Record<string, unknown>);
-
-  const household: HouseholdEntry[] = usersRes.rows.map((u) => {
-    const st = stateByUser.get(String(u.user_id));
-    return {
-      userId: String(u.user_id),
-      displayName: String(u.display_name),
-      email: String(u.email),
-      status: st?.status ? (String(st.status) as WatchStatus) : null,
-      rating: st?.rating !== null && st?.rating !== undefined ? Number(st.rating) : null,
-      isFavorite: Number(st?.is_favorite ?? 0) === 1,
-      progressEp: st?.progress_ep !== null && st?.progress_ep !== undefined ? Number(st.progress_ep) : null,
-      note: st?.note ? String(st.note) : null,
-    };
-  });
-
   const animeCours: AnimeCour[] = coursRes.rows.map((cr) => ({
     title: String(cr.title),
     format: String(cr.format),
@@ -115,7 +94,6 @@ titleRoutes.get('/titles/:uid', async (c) => {
     relatedRes.rows as unknown as Array<Record<string, unknown>>,
     country,
     user.userId,
-    householdSize,
   );
 
   const detail: TitleDetail = {
@@ -151,7 +129,6 @@ titleRoutes.get('/titles/:uid', async (c) => {
       result: String(a.result),
     })),
     animeCours,
-    household,
     related,
   };
 
@@ -238,9 +215,6 @@ titleRoutes.get('/people/:id', async (c) => {
     return c.json({ error: 'Person not found' }, 404);
   }
 
-  const usersRes = await db.execute('SELECT COUNT(*) AS cnt FROM users');
-  const householdSize = Math.max(1, Number(usersRes.rows[0]?.cnt ?? 1));
-
   const [titlesRes, collabsRes] = await Promise.all([
     db.execute({
       sql: `SELECT t.*, GROUP_CONCAT(DISTINCT tc.role) AS person_roles
@@ -269,7 +243,6 @@ titleRoutes.get('/people/:id', async (c) => {
     titlesRes.rows as unknown as Array<Record<string, unknown>>,
     country,
     user.userId,
-    householdSize,
   );
   const rolesMap = new Map<number, string[]>();
   for (const r of titlesRes.rows) {
@@ -327,9 +300,6 @@ titleRoutes.get('/franchises/:id', async (c) => {
   const cQuery = CountryCodeSchema.safeParse(c.req.query('country') ?? user.defaultCountry ?? 'IN');
   const country = cQuery.success ? cQuery.data : 'IN';
 
-  const usersRes = await db.execute('SELECT COUNT(*) AS cnt FROM users');
-  const householdSize = Math.max(1, Number(usersRes.rows[0]?.cnt ?? 1));
-
   const res = await db.execute({
     sql: 'SELECT * FROM titles WHERE collection_id = ? AND is_adult = 0 ORDER BY release_year ASC, uid ASC',
     args: [id],
@@ -342,7 +312,6 @@ titleRoutes.get('/franchises/:id', async (c) => {
     res.rows as unknown as Array<Record<string, unknown>>,
     country,
     user.userId,
-    householdSize,
   );
   return c.json({
     collectionId: id,

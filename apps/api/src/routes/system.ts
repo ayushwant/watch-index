@@ -58,7 +58,7 @@ systemRoutes.post('/admin/sync', async (c) => {
   const db = c.get('db');
   const user = c.get('user');
   if (user.role !== 'admin') {
-    return c.json({ error: 'Only household admins can trigger catalog sync.' }, 403);
+    return c.json({ error: 'Only administrators can trigger catalog sync.' }, 403);
   }
 
   const repo = c.env?.GH_REPO ?? 'ayushwant/watch-index';
@@ -83,7 +83,7 @@ systemRoutes.post('/admin/sync', async (c) => {
     await db.execute({
       sql: `INSERT INTO sync_runs (started_at, trigger_type, status, rows_total, notes)
             VALUES (CURRENT_TIMESTAMP, 'manual_dispatch', 'queued', 0, ?)`,
-      args: [`Dispatched by ${user.email}`],
+      args: [`Dispatched by ${user.userId}`],
     });
     return c.json({ ok: true, mode: 'dispatched', repo });
   }

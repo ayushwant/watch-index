@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Bookmark, Dice5, Play, Scale, Search, Sparkles } from 'lucide-react';
-import { formatDsl, formatRuntimeLabel, type TitleSummary } from '@watchindex/shared';
+import { formatRuntimeLabel, type TitleSummary } from '@watchindex/shared';
 import { api, type SavedShelf } from '../lib/api';
 import { useApp } from '../theme';
 import { PosterArt } from '../components/PosterArt';
 import { TitleCard } from '../components/TitleCard';
+import { ShelfDialog } from '../components/ShelfDialog';
 
 const MOOD_PRESETS = [
   { label: 'EN Comedies ≤ 100m', dsl: 'kind:movie genre:comedy,rom-com max:100 lang:en' },
   { label: 'Top Anime (Spoiler-Safe)', dsl: 'kind:anime imdb>=8.0' },
   { label: 'Slow Burn · Late Night', dsl: 'sub:"Slow Burn" imdb>=7.4' },
   { label: 'Indian Cinema', dsl: 'cat:bollywood_indian' },
-  { label: 'Hidden Gems Unwatched', dsl: 'gem:true unwatched:all' },
+  { label: 'Hidden Gems · Unwatched', dsl: 'gem:true status:unwatched' },
   { label: 'Black & White Classics', dsl: 'bw:true' },
 ];
 
@@ -28,6 +29,18 @@ export const DiscoverPage: React.FC = () => {
   const [compareTitles, setCompareTitles] = useState<TitleSummary[]>([]);
   const [shelves, setShelves] = useState<SavedShelf[]>([]);
   const [totalIndexed, setTotalIndexed] = useState(0);
+  const [managingShelves, setManagingShelves] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [renamingShelf, setRenamingShelf] = useState<SavedShelf | null>(null);
+
+  const loadShelves = async () => {
+    try {
+      const shelfRes = await api.getSavedFilters();
+      setShelves(shelfRes.savedFilters);
+    } catch {
+      // ignore if offline
+    }
+  };
 
   const load = async () => {
     try {
@@ -82,29 +95,41 @@ export const DiscoverPage: React.FC = () => {
     navigate(q ? `/explore?q=${encodeURIComponent(q)}` : '/explore');
   };
 
+  const handleRemoveShelf = async (filterId: string) => {
+    try {
+      await api.deleteSavedFilter(filterId);
+      setConfirmRemoveId(null);
+      notify('Removed Smart Shelf.');
+      await loadShelves();
+    } catch {
+      notify('Could not remove shelf.');
+    }
+  };
+
   return (
-    <div className="space-y-10">
-      {/* 7:5 Screening Room Editorial Hero */}
+    <div className="space-y-9">
+      {/* 7:5 Catalog Hero */}
       <section className="grid grid-cols-1 gap-6 border-b border-[var(--outline-variant)] pb-8 lg:grid-cols-12">
-        <div className="flex flex-col justify-between lg:col-span-7">
+        <div className="surface-backing flex flex-col justify-between lg:col-span-7">
           <div>
-            <div className="mb-3 flex flex-wrap items-center gap-2 font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--primary-text)]">
-              <span>Household Index</span>
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--primary-text)]">
+              <span>Personal Index</span>
               <span className="text-[var(--outline)]">·</span>
-              <span>{totalIndexed || '—'} Titles</span>
+              <span className="tabular-nums">{totalIndexed ? totalIndexed.toLocaleString() : '—'} titles</span>
               <span className="text-[var(--outline)]">·</span>
               <span>Region {country}</span>
             </div>
-            <h1 className="font-display text-4xl leading-[1.04] tracking-tight text-[var(--on-surface)] sm:text-5xl md:text-6xl">
-              Decide what to watch<br />
-              <em className="text-[var(--primary-text)]">with surgical precision.</em>
+
+            <h1 className="font-display text-4xl leading-[1.08] tracking-tight text-[var(--on-surface)] sm:text-5xl">
+              Decide what to watch
             </h1>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--on-surface-variant)]">
+
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--on-surface-variant)]">
               Filter films, series, miniseries, anime, and arthouse classics by IMDb score, runtime, pacing, crew collaborations, spoiler-safe tags, and streaming availability in {country}.
             </p>
 
-            {/* Primary Power Query Bar */}
-            <form onSubmit={submitSearch} className="mt-6 flex flex-col gap-2 sm:flex-row">
+            {/* Primary Search / DSL Bar */}
+            <form onSubmit={submitSearch} className="mt-5 flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--on-surface-variant)]" />
                 <input
@@ -112,7 +137,7 @@ export const DiscoverPage: React.FC = () => {
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
                   placeholder="Try: kind:movie genre:comedy,rom-com max:100 lang:en"
-                  className="wi-input w-full py-2.5 pl-9 pr-3 font-mono-num text-xs"
+                  className="wi-input w-full py-2.5 pl-9 pr-3 text-xs"
                 />
               </div>
               <button type="submit" className="btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs">
@@ -122,7 +147,7 @@ export const DiscoverPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleSurprise()}
-                className="btn-ghost inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs"
+                className="btn-ghost inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs"
               >
                 <Dice5 className="h-3.5 w-3.5" />
                 <span>Surprise Me</span>
@@ -130,9 +155,9 @@ export const DiscoverPage: React.FC = () => {
             </form>
           </div>
 
-          {/* Pick for tonight mood chips */}
+          {/* Pick for tonight mood presets */}
           <div className="mt-6">
-            <div className="mb-2 font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--on-surface-variant)]">
+            <div className="mb-2 text-xs font-semibold text-[var(--on-surface-variant)]">
               Pick for tonight
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -149,38 +174,38 @@ export const DiscoverPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Featured Archival Frame (5 cols) */}
+        {/* Featured Card (5 cols) */}
         <div className="lg:col-span-5">
           {featured && (
             <Link
               to={`/title/${featured.uid}`}
-              className="group block rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-3 transition-colors hover:border-[var(--outline)]"
+              className="group panel block p-3.5 transition-colors hover:border-[var(--primary-border)]"
             >
               <PosterArt title={featured} variant="backdrop" />
               <div className="mt-3 flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="font-mono-num text-[9px] uppercase tracking-[0.14em] text-[var(--primary-text)]">
-                    Tonight’s Featured Plate
+                  <div className="text-[11px] font-semibold text-[var(--primary-text)]">
+                    Featured pick
                   </div>
-                  <h2 className="font-display mt-0.5 text-2xl leading-tight text-[var(--on-surface)] group-hover:text-[var(--primary-text)]">
+                  <h2 className="font-display mt-0.5 text-xl leading-tight text-[var(--on-surface)] group-hover:text-[var(--primary-text)]">
                     {featured.title}
                   </h2>
-                  <p className="mt-1 font-mono-num text-[10px] text-[var(--on-surface-variant)]">
+                  <p className="mt-1 text-xs tabular-nums text-[var(--on-surface-variant)]">
                     {featured.releaseYear} · {formatRuntimeLabel(featured.runtimeMin, featured.episodeCount, featured.totalBingeMin)} · {featured.genres.slice(0, 2).join(', ')}
                     {featured.providers[0] ? ` · ${featured.providers[0].name}` : ''}
                   </p>
                 </div>
-                <div className="shrink-0 rounded-[2px] border border-[var(--primary)] bg-[var(--primary-soft)] px-2 py-1 text-center font-mono-num">
-                  <div className="text-sm font-semibold text-[var(--primary-text)]">
+                <div className="shrink-0 rounded-[8px] border border-[var(--primary-border)] bg-[var(--primary-soft)] px-2.5 py-1.5 text-center tabular-nums">
+                  <div className="text-sm font-bold text-[var(--primary-text)]">
                     {featured.imdbRating?.toFixed(1) ?? '—'}
                   </div>
-                  <div className="text-[8px] uppercase text-[var(--on-surface-variant)]">IMDb</div>
+                  <div className="text-[10px] font-medium text-[var(--on-surface-variant)]">IMDb</div>
                 </div>
               </div>
-              <div className="mt-3 flex items-center justify-between border-t border-[var(--outline-variant)] pt-2 text-[11px] text-[var(--on-surface-variant)]">
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--outline-variant)] pt-2.5 text-xs text-[var(--on-surface-variant)]">
                 <span className="truncate">{featured.leadCredits.slice(0, 2).join(' · ')}</span>
-                <span className="inline-flex shrink-0 items-center gap-1 font-mono-num text-[10px] text-[var(--primary-text)]">
-                  <Play className="h-3 w-3" /> Open dossier
+                <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--primary-text)]">
+                  <Play className="h-3 w-3" /> Open details
                 </span>
               </div>
             </Link>
@@ -188,51 +213,127 @@ export const DiscoverPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Household Smart Shelves */}
-      {shelves.length > 0 && (
-        <section>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-display text-2xl text-[var(--on-surface)]">Household Smart Shelves</h2>
-            <Link to="/lists" className="font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--primary-text)] hover:underline">
-              Manage shelves →
+      {/* My Smart Shelves (always shown cleanly in its spot) */}
+      <section aria-labelledby="smart-shelf-heading">
+        <div className="surface-backing mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 id="smart-shelf-heading" className="font-display text-2xl text-[var(--on-surface)]">
+              My Smart Shelves
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--on-surface-variant)]">
+              Saved filters for searches you come back to.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {shelves.length > 0 && (
+              <button
+                type="button"
+                aria-pressed={managingShelves}
+                onClick={() => {
+                  setManagingShelves((v) => !v);
+                  setConfirmRemoveId(null);
+                }}
+                className="btn-ghost px-3 py-1.5 text-xs"
+              >
+                {managingShelves ? 'Done' : 'Manage shelves'}
+              </button>
+            )}
+            <Link to="/explore" className="btn-ghost px-3 py-1.5 text-xs">
+              New shelf in Explorer →
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {shelves.slice(0, 3).map((sh) => {
-              const dsl = formatDsl(sh.queryAst);
-              return (
-                <Link
-                  key={sh.filterId}
-                  to={`/explore?q=${encodeURIComponent(dsl)}`}
-                  className="panel flex flex-col justify-between p-4 transition-colors hover:border-[var(--primary)]"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <Bookmark className="h-3.5 w-3.5 text-[var(--primary-text)]" />
-                      <span className="font-mono-num text-[9px] uppercase text-[var(--on-surface-variant)]">
-                        by {sh.ownerName}
-                      </span>
-                    </div>
-                    <h3 className="font-display mt-2 text-xl text-[var(--on-surface)]">{sh.name}</h3>
-                    <p className="mt-1 text-xs text-[var(--on-surface-variant)]">{sh.description}</p>
-                  </div>
-                  <code className="mt-3 block truncate rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2 py-1 font-mono-num text-[10px] text-[var(--primary-text)]">
-                    {dsl || 'All titles'}
-                  </code>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-      )}
+        </div>
 
-      {/* Active Compare Shortlist (if any) */}
+        {shelves.length > 0 ? (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {shelves.slice(0, 6).map((sh) => (
+              <article key={sh.filterId} className="panel flex flex-col gap-2.5 p-4">
+                <div className="flex items-center gap-2">
+                  <Bookmark aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--primary-text)]" />
+                  <Link
+                    to={`/explore?shelf=${encodeURIComponent(sh.filterId)}`}
+                    className="font-display truncate text-[17px] text-[var(--on-surface)] hover:text-[var(--primary-text)] hover:underline"
+                  >
+                    {sh.name}
+                  </Link>
+                </div>
+                {sh.description && (
+                  <p className="line-clamp-2 text-xs text-[var(--on-surface-variant)]">{sh.description}</p>
+                )}
+                <div className="mt-auto flex min-h-6 items-center justify-between gap-2 border-t border-[var(--outline-variant)] pt-2.5">
+                  <span className="text-xs tabular-nums text-[var(--on-surface-variant)]">
+                    {sh.count.toLocaleString()} matching {sh.count === 1 ? 'title' : 'titles'}
+                  </span>
+                  {managingShelves ? (
+                    <div className="flex items-center gap-2.5 text-xs font-medium">
+                      {confirmRemoveId === sh.filterId ? (
+                        <>
+                          <button
+                            type="button"
+                            className="text-[var(--error)] hover:underline"
+                            onClick={() => void handleRemoveShelf(sh.filterId)}
+                          >
+                            Confirm remove
+                          </button>
+                          <button
+                            type="button"
+                            className="text-[var(--on-surface-variant)] hover:text-[var(--on-surface)]"
+                            onClick={() => setConfirmRemoveId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="text-[var(--primary-text)] hover:underline"
+                            onClick={() => setRenamingShelf(sh)}
+                          >
+                            Rename
+                          </button>
+                          <button
+                            type="button"
+                            className="text-[var(--error)] hover:underline"
+                            onClick={() => setConfirmRemoveId(sh.filterId)}
+                          >
+                            Remove
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <Link
+                      to={`/explore?shelf=${encodeURIComponent(sh.filterId)}`}
+                      aria-label={`Open ${sh.name}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary-text)] hover:underline"
+                    >
+                      Open →
+                    </Link>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-xs text-[var(--on-surface-variant)]">
+              No saved shelves yet. Set your favorite filters in Explorer and click <strong className="text-[var(--on-surface)]">Save Shelf</strong>.
+            </p>
+            <Link to="/explore" className="btn-primary px-3.5 py-2 text-xs">
+              Open Explorer
+            </Link>
+          </div>
+        )}
+      </section>
+
+      {/* Active Compare Shortlist (personal) */}
       {compareTitles.length > 0 && (
         <section className="panel p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Scale className="h-4 w-4 text-[var(--primary-text)]" />
-              <h2 className="font-display text-2xl">Active Compare Shortlist</h2>
+              <h2 className="font-display text-xl">Active Compare Shortlist</h2>
             </div>
             <Link to="/compare" className="btn-primary px-3 py-1.5 text-xs">
               Compare ({compareTitles.length}) →
@@ -248,12 +349,12 @@ export const DiscoverPage: React.FC = () => {
 
       {/* Rail 1: Tight Features Under 100m */}
       <section>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="surface-backing mb-3 flex items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl text-[var(--on-surface)]">Tight Features Under 100m</h2>
-            <p className="font-mono-num text-[10px] text-[var(--on-surface-variant)]">Weeknight films that respect your bedtime</p>
+            <p className="text-xs text-[var(--on-surface-variant)]">Weeknight films that respect your bedtime</p>
           </div>
-          <Link to="/explore?q=kind:movie%20max:100" className="font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--primary-text)] hover:underline">
+          <Link to="/explore?q=kind:movie%20max:100" className="shrink-0 text-xs font-semibold text-[var(--primary-text)] hover:underline">
             View all →
           </Link>
         </div>
@@ -266,14 +367,14 @@ export const DiscoverPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Rail 2: Hidden Gems */}
+      {/* Rail 2: High-Signal Hidden Gems */}
       <section>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="surface-backing mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[var(--primary-text)]" />
             <h2 className="font-display text-2xl text-[var(--on-surface)]">High-Signal Hidden Gems</h2>
           </div>
-          <Link to="/explore?q=gem:true" className="font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--primary-text)] hover:underline">
+          <Link to="/explore?q=gem:true" className="shrink-0 text-xs font-semibold text-[var(--primary-text)] hover:underline">
             Explore gems →
           </Link>
         </div>
@@ -286,14 +387,14 @@ export const DiscoverPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Rail 3: Anime & Cours */}
+      {/* Rail 3: Anime & Multi-Cour Editions */}
       <section>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="surface-backing mb-3 flex items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl text-[var(--on-surface)]">Anime & Multi-Cour Editions</h2>
-            <p className="font-mono-num text-[10px] text-[var(--on-surface-variant)]">AniList weighted tags · spoiler blur active</p>
+            <p className="text-xs text-[var(--on-surface-variant)]">AniList weighted tags · spoiler blur active</p>
           </div>
-          <Link to="/explore?q=kind:anime" className="font-mono-num text-[10px] uppercase tracking-[0.12em] text-[var(--primary-text)] hover:underline">
+          <Link to="/explore?q=kind:anime" className="shrink-0 text-xs font-semibold text-[var(--primary-text)] hover:underline">
             View anime →
           </Link>
         </div>
@@ -305,6 +406,20 @@ export const DiscoverPage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      <ShelfDialog
+        open={Boolean(renamingShelf)}
+        mode="rename"
+        initialName={renamingShelf?.name ?? ''}
+        initialDescription={renamingShelf?.description ?? ''}
+        onClose={() => setRenamingShelf(null)}
+        onSubmit={async ({ name, description }) => {
+          if (!renamingShelf) return;
+          await api.updateSavedFilter(renamingShelf.filterId, { name, description });
+          notify(`Renamed shelf to "${name}"`);
+          await loadShelves();
+        }}
+      />
     </div>
   );
 };

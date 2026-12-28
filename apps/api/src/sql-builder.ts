@@ -43,7 +43,7 @@ function placeholders(count: number): string {
  * Compiles a validated FilterAST into strictly parameterized SQLite/Turso SQL.
  * Zero raw string interpolation of user inputs or DSL fragments.
  */
-export function buildFilterQuery(ast: FilterAST, userId: string, householdSize = 3): BuiltQuery {
+export function buildFilterQuery(ast: FilterAST, userId: string): BuiltQuery {
   const where: string[] = [];
   const args: InValue[] = [];
 
@@ -368,12 +368,8 @@ export function buildFilterQuery(ast: FilterAST, userId: string, householdSize =
     args.push(ast.country, ast.providerMode);
   }
 
-  // Household & personal watch status
-  if (ast.unwatchedByAll) {
-    where.push(
-      `NOT EXISTS (SELECT 1 FROM user_title_state uts WHERE uts.uid = t.uid AND uts.status = 'watched')`,
-    );
-  } else if (ast.watchStatus === 'unwatched') {
+  // Personal watch status (strictly scoped to requesting userId)
+  if (ast.watchStatus === 'unwatched') {
     where.push(
       `NOT EXISTS (SELECT 1 FROM user_title_state uts WHERE uts.uid = t.uid AND uts.user_id = ? AND uts.status = 'watched')`,
     );
@@ -389,15 +385,6 @@ export function buildFilterQuery(ast: FilterAST, userId: string, householdSize =
     );
     args.push(userId, ast.watchStatus);
   }
-
-  if (ast.ratedMinByGroup !== null) {
-    where.push(
-      `(SELECT AVG(uts.rating) FROM user_title_state uts WHERE uts.uid = t.uid AND uts.rating IS NOT NULL) >= ?`,
-    );
-    args.push(ast.ratedMinByGroup);
-  }
-
-  void householdSize;
 
   return {
     whereSql: where.length ? `WHERE ${where.join(' AND ')}` : '',

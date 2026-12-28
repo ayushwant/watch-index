@@ -6,11 +6,6 @@ import { hydrateTitleSummaries } from '../hydration.js';
 
 export const searchRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
-async function loadHouseholdSize(db: AppVariables['db']): Promise<number> {
-  const res = await db.execute('SELECT COUNT(*) AS cnt FROM users');
-  return Math.max(1, Number(res.rows[0]?.cnt ?? 1));
-}
-
 searchRoutes.post('/search', async (c) => {
   const started = Date.now();
   const db = c.get('db');
@@ -28,8 +23,7 @@ searchRoutes.post('/search', async (c) => {
   }
   const ast = rawDsl !== null ? parseDsl(rawDsl, baseAst.data) : baseAst.data;
 
-  const householdSize = await loadHouseholdSize(db);
-  const built = buildFilterQuery(ast, user.userId, householdSize);
+  const built = buildFilterQuery(ast, user.userId);
 
   const [countRes, rowsRes, facetsRes] = await db.batch(
     [
@@ -54,7 +48,6 @@ searchRoutes.post('/search', async (c) => {
     rowsRes.rows as unknown as Array<Record<string, unknown>>,
     ast.country,
     user.userId,
-    householdSize,
   );
 
   const facets: Record<string, FacetBucket[]> = {};
@@ -85,8 +78,7 @@ searchRoutes.post('/random', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const astParsed = FilterASTSchema.safeParse(body.filter ?? body ?? {});
   const ast = astParsed.success ? astParsed.data : FilterASTSchema.parse({});
-  const householdSize = await loadHouseholdSize(db);
-  const built = buildFilterQuery({ ...ast, page: 1, perPage: 1 }, user.userId, householdSize);
+  const built = buildFilterQuery({ ...ast, page: 1, perPage: 1 }, user.userId);
 
   const res = await db.execute({
     sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY RANDOM() LIMIT 1`,
@@ -100,7 +92,6 @@ searchRoutes.post('/random', async (c) => {
     res.rows as unknown as Array<Record<string, unknown>>,
     ast.country,
     user.userId,
-    householdSize,
   );
   return c.json({ hit });
 });

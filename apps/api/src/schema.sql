@@ -213,9 +213,14 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'member',
   default_country TEXT NOT NULL DEFAULT 'IN',
-  theme_mode TEXT NOT NULL DEFAULT 'dark',
-  color_palette TEXT NOT NULL DEFAULT 'projector-amber',
+  theme_mode TEXT NOT NULL DEFAULT 'light',
+  color_palette TEXT NOT NULL DEFAULT 'catalog-blue',
   archival_plates_only INTEGER NOT NULL DEFAULT 0,
+  theme_accent TEXT NOT NULL DEFAULT '#2c5ab0',
+  theme_page TEXT NOT NULL DEFAULT '#f6f8fb',
+  theme_adaptive INTEGER NOT NULL DEFAULT 0,
+  theme_strength INTEGER NOT NULL DEFAULT 22,
+  theme_image_color TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

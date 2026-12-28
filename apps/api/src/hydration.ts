@@ -11,12 +11,15 @@ function parseJsonArray<T = string>(raw: unknown): T[] {
   }
 }
 
+/**
+ * Hydrates title summaries strictly scoped to the requesting user's own watch state.
+ * Never loads or leaks another user's activity, ratings, notes, or lists.
+ */
 export async function hydrateTitleSummaries(
   db: Client,
   baseRows: Array<Record<string, unknown>>,
   country: CountryCode,
   userId: string,
-  householdSize: number,
 ): Promise<TitleSummary[]> {
   if (!baseRows.length) return [];
   const uids = baseRows.map((r) => Number(r.uid));
@@ -50,8 +53,10 @@ export async function hydrateTitleSummaries(
         args: uidArgs,
       },
       {
-        sql: `SELECT uid, user_id, status, rating, is_favorite, progress_ep, note, updated_at FROM user_title_state WHERE uid IN (${ph})`,
-        args: uidArgs,
+        sql: `SELECT uid, status, rating, is_favorite, progress_ep, note, updated_at
+              FROM user_title_state
+              WHERE user_id = ? AND uid IN (${ph})`,
+        args: [userId, ...uidArgs],
       },
     ],
     'read',
@@ -99,45 +104,20 @@ export async function hydrateTitleSummaries(
   }
 
   const meMap = new Map<number, TitleSummary['me']>();
-  const ratingsMap = new Map<number, number[]>();
-  const watchedUsersMap = new Map<number, Set<string>>();
-
   for (const r of statesRes.rows) {
     const uid = Number(r.uid);
-    const uId = String(r.user_id);
-    const status = r.status ? (String(r.status) as WatchStatus) : null;
-    const rating = r.rating !== null && r.rating !== undefined ? Number(r.rating) : null;
-
-    if (rating !== null) {
-      const rl = ratingsMap.get(uid) ?? [];
-      rl.push(rating);
-      ratingsMap.set(uid, rl);
-    }
-    if (status === 'watched') {
-      const ws = watchedUsersMap.get(uid) ?? new Set<string>();
-      ws.add(uId);
-      watchedUsersMap.set(uid, ws);
-    }
-    if (uId === userId) {
-      meMap.set(uid, {
-        status,
-        rating,
-        isFavorite: Number(r.is_favorite ?? 0) === 1,
-        progressEp: r.progress_ep !== null && r.progress_ep !== undefined ? Number(r.progress_ep) : null,
-        note: r.note ? String(r.note) : null,
-        updatedAt: r.updated_at ? String(r.updated_at) : null,
-      });
-    }
+    meMap.set(uid, {
+      status: r.status ? (String(r.status) as WatchStatus) : null,
+      rating: r.rating !== null && r.rating !== undefined ? Number(r.rating) : null,
+      isFavorite: Number(r.is_favorite ?? 0) === 1,
+      progressEp: r.progress_ep !== null && r.progress_ep !== undefined ? Number(r.progress_ep) : null,
+      note: r.note ? String(r.note) : null,
+      updatedAt: r.updated_at ? String(r.updated_at) : null,
+    });
   }
 
   return baseRows.map((row) => {
     const uid = Number(row.uid);
-    const ratings = ratingsMap.get(uid) ?? [];
-    const watchedCount = watchedUsersMap.get(uid)?.size ?? 0;
-    const householdAvg = ratings.length
-      ? +(ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1)
-      : null;
-
     return {
       uid,
       imdbId: row.imdb_id ? String(row.imdb_id) : null,
@@ -192,9 +172,6 @@ export async function hydrateTitleSummaries(
         note: null,
         updatedAt: null,
       },
-      householdAvg,
-      unwatchedCount: Math.max(0, householdSize - watchedCount),
-      householdSize,
     };
   });
 }
