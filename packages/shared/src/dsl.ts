@@ -147,7 +147,7 @@ export function parseDsl(raw: string, base: Partial<FilterAST> = {}): FilterAST 
     if (field === 'genre' && op === ':') {
       const hasPlus = valRaw.includes('+');
       const items = (hasPlus ? valRaw.split('+') : splitList(valRaw)).map(normalizeGenre).filter(Boolean);
-      if (hasPlus && !neg) state.genreMode = 'all';
+      if (!neg && items.length > 1) state.genreMode = hasPlus ? 'all' : 'any';
       for (const g of items) {
         if (g.toLowerCase() === 'rom-com') {
           if (neg) state.excludeSubgenres.push('Rom-Com');
@@ -185,6 +185,38 @@ export function parseDsl(raw: string, base: Partial<FilterAST> = {}): FilterAST 
         if (!Number.isNaN(n)) {
           if (op === '>=' || op === '>' || op === ':') state.minImdb = n;
           else if (op === '<=' || op === '<') state.maxImdb = n;
+        }
+      }
+      continue;
+    }
+
+    if (field === 'tmdb' || field === 'rt' || field === 'mc' || field === 'metacritic' || field === 'anilist' || field === 'mal') {
+      const rng = valRaw.match(/^(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)$/);
+      const applyBounds = (lo: number | null, hi: number | null) => {
+        if (field === 'tmdb') {
+          if (lo !== null) state.minTmdb = lo;
+          if (hi !== null) state.maxTmdb = hi;
+        } else if (field === 'rt') {
+          if (lo !== null) state.minRt = lo;
+          if (hi !== null) state.maxRt = hi;
+        } else if (field === 'mc' || field === 'metacritic') {
+          if (lo !== null) state.minMetacritic = lo;
+          if (hi !== null) state.maxMetacritic = hi;
+        } else if (field === 'anilist') {
+          if (lo !== null) state.minAnilist = lo;
+          if (hi !== null) state.maxAnilist = hi;
+        } else if (field === 'mal') {
+          if (lo !== null) state.minMal = lo;
+          if (hi !== null) state.maxMal = hi;
+        }
+      };
+      if (rng) {
+        applyBounds(parseFloat(rng[1]), parseFloat(rng[2]));
+      } else {
+        const n = parseFloat(valRaw);
+        if (!Number.isNaN(n)) {
+          if (op === '<=' || op === '<') applyBounds(null, n);
+          else applyBounds(n, null);
         }
       }
       continue;
@@ -386,19 +418,36 @@ export function formatDsl(ast: FilterAST): string {
   if (ast.q) parts.push(ast.q);
   if (ast.kinds.length) parts.push(`kind:${ast.kinds.join(',')}`);
   if (ast.excludeKinds.length) parts.push(`-kind:${ast.excludeKinds.join(',')}`);
-  if (ast.categories.length) parts.push(`cat:${ast.categories.join(',')}`);
+  if (ast.categories.length) parts.push(`cat:${ast.categories.join(ast.categoryMode === 'all' ? '+' : ',')}`);
   if (ast.excludeCategories.length) parts.push(`-cat:${ast.excludeCategories.join(',')}`);
   if (ast.genres.length) {
     parts.push(`genre:${ast.genres.join(ast.genreMode === 'all' ? '+' : ',')}`);
   }
   if (ast.excludeGenres.length) parts.push(`-genre:${ast.excludeGenres.join(',')}`);
-  if (ast.subgenres.length) parts.push(`sub:${ast.subgenres.map((s) => (s.includes(' ') ? `"${s}"` : s)).join(',')}`);
+  if (ast.subgenres.length) {
+    parts.push(`sub:${ast.subgenres.map((s) => (s.includes(' ') ? `"${s}"` : s)).join(ast.subgenreMode === 'all' ? '+' : ',')}`);
+  }
   if (ast.excludeSubgenres.length) parts.push(`-sub:${ast.excludeSubgenres.map((s) => (s.includes(' ') ? `"${s}"` : s)).join(',')}`);
-  if (ast.tags.length) parts.push(`tag:${ast.tags.map((s) => (s.includes(' ') ? `"${s}"` : s)).join(',')}`);
+  if (ast.tags.length) parts.push(`tag:${ast.tags.map((s) => (s.includes(' ') ? `"${s}"` : s)).join(ast.tagMode === 'all' ? '+' : ',')}`);
   if (ast.excludeTags.length) parts.push(`-tag:${ast.excludeTags.map((s) => (s.includes(' ') ? `"${s}"` : s)).join(',')}`);
   if (ast.minImdb !== null && ast.maxImdb !== null) parts.push(`imdb:${ast.minImdb}..${ast.maxImdb}`);
   else if (ast.minImdb !== null) parts.push(`imdb>=${ast.minImdb}`);
   else if (ast.maxImdb !== null) parts.push(`imdb<=${ast.maxImdb}`);
+  if (ast.minTmdb !== null && ast.maxTmdb !== null) parts.push(`tmdb:${ast.minTmdb}..${ast.maxTmdb}`);
+  else if (ast.minTmdb !== null) parts.push(`tmdb>=${ast.minTmdb}`);
+  else if (ast.maxTmdb !== null) parts.push(`tmdb<=${ast.maxTmdb}`);
+  if (ast.minRt !== null && ast.maxRt !== null) parts.push(`rt:${ast.minRt}..${ast.maxRt}`);
+  else if (ast.minRt !== null) parts.push(`rt>=${ast.minRt}`);
+  else if (ast.maxRt !== null) parts.push(`rt<=${ast.maxRt}`);
+  if (ast.minMetacritic !== null && ast.maxMetacritic !== null) parts.push(`mc:${ast.minMetacritic}..${ast.maxMetacritic}`);
+  else if (ast.minMetacritic !== null) parts.push(`mc>=${ast.minMetacritic}`);
+  else if (ast.maxMetacritic !== null) parts.push(`mc<=${ast.maxMetacritic}`);
+  if (ast.minAnilist !== null && ast.maxAnilist !== null) parts.push(`anilist:${ast.minAnilist}..${ast.maxAnilist}`);
+  else if (ast.minAnilist !== null) parts.push(`anilist>=${ast.minAnilist}`);
+  else if (ast.maxAnilist !== null) parts.push(`anilist<=${ast.maxAnilist}`);
+  if (ast.minMal !== null && ast.maxMal !== null) parts.push(`mal:${ast.minMal}..${ast.maxMal}`);
+  else if (ast.minMal !== null) parts.push(`mal>=${ast.minMal}`);
+  else if (ast.maxMal !== null) parts.push(`mal<=${ast.maxMal}`);
   if (ast.minVotes !== null && ast.maxVotes !== null) parts.push(`votes:${ast.minVotes}..${ast.maxVotes}`);
   else if (ast.minVotes !== null) parts.push(`votes>=${ast.minVotes}`);
   else if (ast.maxVotes !== null) parts.push(`votes<=${ast.maxVotes}`);

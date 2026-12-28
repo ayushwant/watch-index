@@ -5,10 +5,58 @@ import {
   isValidHexColor,
   rgbToHex,
   type CountryCode,
+  type LogicMode,
   type ThemePrefs,
   type UserProfile,
 } from '@watchindex/shared';
 import { api } from './lib/api';
+
+export interface FilterLogicDefaults {
+  crossFilterMode: LogicMode;
+  sectionJoins: Record<string, LogicMode>;
+  categoryMode: LogicMode;
+  genreMode: LogicMode;
+  subgenreMode: LogicMode;
+  providerMatchMode: LogicMode;
+  countryMode: LogicMode;
+  peopleMode: LogicMode;
+  studioMode: LogicMode;
+  networkMode: LogicMode;
+  tagMode: LogicMode;
+  awardMode: LogicMode;
+}
+
+export const DEFAULT_FILTER_LOGIC: FilterLogicDefaults = {
+  crossFilterMode: 'all',
+  sectionJoins: {},
+  categoryMode: 'all',
+  genreMode: 'all',
+  subgenreMode: 'all',
+  providerMatchMode: 'all',
+  countryMode: 'all',
+  peopleMode: 'all',
+  studioMode: 'all',
+  networkMode: 'all',
+  tagMode: 'all',
+  awardMode: 'all',
+};
+
+export function hasAnyOrLogic(logic: FilterLogicDefaults): boolean {
+  if (logic.crossFilterMode === 'any') return true;
+  if (Object.values(logic.sectionJoins).some((m) => m === 'any')) return true;
+  return (
+    logic.categoryMode === 'any' ||
+    logic.genreMode === 'any' ||
+    logic.subgenreMode === 'any' ||
+    logic.providerMatchMode === 'any' ||
+    logic.countryMode === 'any' ||
+    logic.peopleMode === 'any' ||
+    logic.studioMode === 'any' ||
+    logic.networkMode === 'any' ||
+    logic.tagMode === 'any' ||
+    logic.awardMode === 'any'
+  );
+}
 
 interface AppContextValue {
   profile: UserProfile | null;
@@ -17,6 +65,7 @@ interface AppContextValue {
   wallpaperError: string | null;
   country: CountryCode;
   archivalPlatesOnly: boolean;
+  filterLogicDefaults: FilterLogicDefaults;
   compareIds: number[];
   toastMessage: string | null;
   updateThemePrefs: (patch: Partial<ThemePrefs>) => void;
@@ -25,6 +74,8 @@ interface AppContextValue {
   resetAppearance: () => void;
   setCountry: (country: CountryCode) => void;
   setArchivalPlatesOnly: (val: boolean) => void;
+  updateFilterLogicDefaults: (patch: Partial<FilterLogicDefaults>) => void;
+  resetFilterLogicDefaults: () => void;
   toggleCompare: (uid: number) => void;
   clearCompare: () => void;
   notify: (msg: string) => void;
@@ -81,6 +132,40 @@ function themeStorageKey(userId: string): string {
 
 function themeDirtyKey(userId: string): string {
   return `wi_theme_prefs_dirty_${userId}`;
+}
+
+function logicStorageKey(userId: string): string {
+  return `wi_filter_logic_${userId}`;
+}
+
+function parseFilterLogic(raw: string | null): FilterLogicDefaults {
+  if (!raw) return DEFAULT_FILTER_LOGIC;
+  try {
+    const p = JSON.parse(raw) as Partial<FilterLogicDefaults>;
+    const norm = (v: unknown): LogicMode => (v === 'any' ? 'any' : 'all');
+    const joins: Record<string, LogicMode> = {};
+    if (p.sectionJoins && typeof p.sectionJoins === 'object') {
+      for (const [k, v] of Object.entries(p.sectionJoins)) {
+        if (v === 'any' || v === 'all') joins[k] = v;
+      }
+    }
+    return {
+      crossFilterMode: norm(p.crossFilterMode),
+      sectionJoins: joins,
+      categoryMode: norm(p.categoryMode),
+      genreMode: norm(p.genreMode),
+      subgenreMode: norm(p.subgenreMode),
+      providerMatchMode: norm(p.providerMatchMode),
+      countryMode: norm(p.countryMode),
+      peopleMode: norm(p.peopleMode),
+      studioMode: norm(p.studioMode),
+      networkMode: norm(p.networkMode),
+      tagMode: norm(p.tagMode),
+      awardMode: norm(p.awardMode),
+    };
+  } catch {
+    return DEFAULT_FILTER_LOGIC;
+  }
 }
 
 function parseStoredThemePrefs(raw: string | null): ThemePrefs {
@@ -224,6 +309,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [archivalPlatesOnly, setArchivalPlatesOnlyState] = useState<boolean>(
     () => safeGet('wi_archival_only') === '1',
   );
+  const [filterLogicDefaults, setFilterLogicDefaults] = useState<FilterLogicDefaults>(() =>
+    parseFilterLogic(safeGet('wi_last_filter_logic')),
+  );
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const patchTimerRef = useRef<number | null>(null);
@@ -301,6 +389,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCompareIds(Array.isArray(savedCmp) ? savedCmp.filter((n) => typeof n === 'number').slice(0, 4) : []);
       } catch {
         setCompareIds([]);
+      }
+
+      const storedLogic = safeGet(logicStorageKey(p.userId));
+      if (storedLogic) {
+        const parsed = parseFilterLogic(storedLogic);
+        setFilterLogicDefaults(parsed);
+        safeSet('wi_last_filter_logic', JSON.stringify(parsed));
       }
     } catch {
       // Keep local appearance tokens active if API is momentarily unavailable
@@ -445,6 +540,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void api.patchMe({ archivalPlatesOnly: val }).catch(() => {});
   }, []);
 
+  const updateFilterLogicDefaults = useCallback((patch: Partial<FilterLogicDefaults>) => {
+    setFilterLogicDefaults((prev) => {
+      const next: FilterLogicDefaults = {
+        ...prev,
+        ...patch,
+        sectionJoins: patch.sectionJoins !== undefined ? patch.sectionJoins : prev.sectionJoins,
+      };
+      const uid = userIdRef.current;
+      const serialized = JSON.stringify(next);
+      if (uid) safeSet(logicStorageKey(uid), serialized);
+      safeSet('wi_last_filter_logic', serialized);
+      return next;
+    });
+  }, []);
+
+  const resetFilterLogicDefaults = useCallback(() => {
+    const uid = userIdRef.current;
+    const serialized = JSON.stringify(DEFAULT_FILTER_LOGIC);
+    if (uid) safeSet(logicStorageKey(uid), serialized);
+    safeSet('wi_last_filter_logic', serialized);
+    setFilterLogicDefaults(DEFAULT_FILTER_LOGIC);
+    notify('Filter logic reset to AND everywhere.');
+  }, [notify]);
+
   const toggleCompare = useCallback(
     (uid: number) => {
       setCompareIds((prev) => {
@@ -481,6 +600,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       wallpaperError,
       country,
       archivalPlatesOnly,
+      filterLogicDefaults,
       compareIds,
       toastMessage,
       updateThemePrefs,
@@ -489,6 +609,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       resetAppearance,
       setCountry,
       setArchivalPlatesOnly,
+      updateFilterLogicDefaults,
+      resetFilterLogicDefaults,
       toggleCompare,
       clearCompare,
       notify,
@@ -501,6 +623,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       wallpaperError,
       country,
       archivalPlatesOnly,
+      filterLogicDefaults,
       compareIds,
       toastMessage,
       updateThemePrefs,
@@ -509,6 +632,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       resetAppearance,
       setCountry,
       setArchivalPlatesOnly,
+      updateFilterLogicDefaults,
+      resetFilterLogicDefaults,
       toggleCompare,
       clearCompare,
       notify,

@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WatchIndex — Current Data Strategy Explained</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-soft: #f1f5fa;
+      --text: #1a2a43;
+      --muted: #4b5d76;
+      --border: #dce4ef;
+      --border-strong: #c5d2e3;
+      --accent: #2c5ab0;
+      --accent-soft: #eaf1ff;
+      --accent-border: #b3c8eb;
+      --green: #166e4d;
+      --green-soft: #e6f6ef;
+      --green-border: #a8dfc7;
+      --amber: #8a560f;
+      --amber-soft: #fef5e5;
+      --amber-border: #ecd099;
+      --red: #9f293c;
+      --red-soft: #fceef0;
+      --red-border: #e7b5bc;
+      --slate: #43536b;
+      --slate-soft: #eef2f7;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 32px 20px 72px;
+    }
+
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 32px;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 78ch;
+    }
+
+    .note-banner {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      font-size: 13px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .stat .label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .stat .value {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--accent);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 26px;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      margin: 0 0 6px;
+      font-size: 21px;
+      letter-spacing: -0.02em;
+    }
+
+    .section-lead {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    /* Flow Diagram */
+    .flow-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .flow-lane {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .lane-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .lane-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .flow-box {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 12px 14px;
+      position: relative;
+    }
+
+    .flow-box strong {
+      display: block;
+      font-size: 13.5px;
+      margin-bottom: 4px;
+    }
+
+    .flow-box span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .arrow-note {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 6px 0 2px;
+    }
+
+    /* Buckets */
+    .three-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .bucket {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      background: var(--surface-soft);
+    }
+
+    .bucket h3 {
+      margin-top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bucket ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .bucket li { margin-bottom: 5px; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 720px;
+      font-size: 13.5px;
+    }
+
+    thead {
+      background: var(--surface-soft);
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+    .num { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .b-green { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+    .b-blue  { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .b-amber { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
+    .b-red   { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
+    .b-slate { background: var(--slate-soft); color: var(--slate); border-color: var(--border-strong); }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: var(--text);
+    }
+
+    .faq {
+      display: grid;
+      gap: 12px;
+    }
+
+    .faq-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      background: var(--surface-soft);
+    }
+
+    .faq-item strong {
+      display: block;
+      font-size: 14.5px;
+      margin-bottom: 4px;
+      color: var(--text);
+    }
+
+    .faq-item p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .checklist {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+
+    .check-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .check-box.auto { background: var(--green-soft); border-color: var(--green-border); }
+    .check-box.miss { background: var(--amber-soft); border-color: var(--amber-border); }
+
+    .check-box h3 { margin-top: 0; }
+    .check-box ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .check-box li { margin-bottom: 6px; }
+
+    .glossary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+    }
+
+    .gloss-item {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .gloss-item strong { color: var(--accent); }
+
+    footer {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 28px;
+    }
+
+    @media (max-width: 640px) {
+      header.hero, section.card { padding: 20px 18px; }
+      h1 { font-size: 25px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="eyebrow">WatchIndex · Current Live Data Strategy (Dec 28, 2026)</div>
+      <h1>Where Your Data Actually Comes From</h1>
+      <p>
+        This document explains what your <strong>live</strong> WatchIndex app actually does today —
+        what files are downloaded in bulk, what is fetched through APIs, what is stored in your
+        database vs loaded directly by your browser, what auto-updates every week, and what is
+        still missing or seed-only.
+      </p>
+      <div class="note-banner">
+        <strong>Note vs older plan files:</strong> Your earlier <code>data-sourcing-plan.html</code> and
+        <code>website-and-architecture-plan.html</code> were the pre-build blueprint (450k+ titles, Cloudflare Zero Trust
+        Access login, Mac cold bootstrap, OMDb daily trickle). This page documents the <strong>actual running system</strong>.
+      </div>
+    </header>
+
+    <!-- Live Snapshot -->
+    <div class="stats">
+      <div class="stat">
+        <div class="label">Total Titles in Turso</div>
+        <div class="value">69,067</div>
+        <div class="sub">22 flagged <code>isAdult = 1</code> (hidden by default)</div>
+      </div>
+      <div class="stat">
+        <div class="label">Cast &amp; Crew Credits</div>
+        <div class="value">940,131</div>
+        <div class="sub">Top-12 cast + core crew per title</div>
+      </div>
+      <div class="stat">
+        <div class="label">Turso Database Size</div>
+        <div class="value">290 MB</div>
+        <div class="sub">Out of 5,000 MB (5 GB) free tier</div>
+      </div>
+      <div class="stat">
+        <div class="label">TMDB-Enriched Titles</div>
+        <div class="value">~7,430+</div>
+        <div class="sub">Posters, providers, certs, tags &amp; growing*</div>
+      </div>
+      <div class="stat">
+        <div class="label">RT / Metacritic Scores</div>
+        <div class="value">~40</div>
+        <div class="sub">Seed titles only (OMDb ETL not wired yet)</div>
+      </div>
+      <div class="stat">
+        <div class="label">AniList / MAL Scores</div>
+        <div class="value">~7</div>
+        <div class="sub">Seed titles only (score ETL not wired yet)</div>
+      </div>
+    </div>
+    <p style="margin:-14px 0 22px; font-size:12px; color:var(--muted);">
+      * GitHub Actions run <code>52237838449</code> (<code>enrich-tmdb</code>, 6,000 titles) was still <code>in_progress</code> when this snapshot was written.
+      Live <code>/sources/status</code> updates its counter when the run writes its final summary (previous committed total: <code>3,543</code>).
+    </p>
+
+    <!-- 1. Big Picture Flow -->
+    <section class="card">
+      <h2>1. The Big Picture: Two Completely Separate Paths</h2>
+      <p class="section-lead">
+        The single most important thing to know: <strong>your website NEVER calls IMDb or TMDB APIs when you filter or search.</strong>
+        That's why filtering feels instant and never hits API rate limits when friends visit.
+      </p>
+
+      <div class="flow-grid">
+        <div class="flow-lane">
+          <div class="lane-title">Path A — Background Pipeline (GitHub Actions · Every Sunday 03:00 UTC / 08:30 AM IST)</div>
+          <div class="lane-row">
+            <div class="flow-box">
+              <strong>1. Bulk Downloads (IMDb)</strong>
+              <span>Downloads free <code>.tsv.gz</code> dumps from <code>datasets.imdbws.com</code>. No API key, no rate limit.</span>
+            </div>
+            <div class="flow-box">
+              <strong>2. DuckDB Filter &amp; Rollup</strong>
+              <span>Drops <code>tvEpisode</code>, <code>videoGame</code>, <code>video</code>. Keeps titles with <code>imdb_votes &ge; 1,000</code> and caps cast to top 12 + core crew.</span>
+            </div>
+            <div class="flow-box">
+              <strong>3. API Enrichment (TMDB + AniList cover)</strong>
+              <span>Calls TMDB API in batches (8 parallel workers) for top-voted unenriched rows to add posters, synopses, streaming, certs, keywords &amp; budgets.</span>
+            </div>
+            <div class="flow-box">
+              <strong>4. Push to Turso</strong>
+              <span>Upserts everything into one cloud SQLite DB (<code>Turso</code>), rebuilds <code>facet_counts</code>, and logs the run in <code>sync_runs</code>.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="arrow-note">&#8595; Everything sits pre-indexed inside Turso (except actual image files) &#8595;</div>
+
+        <div class="flow-lane">
+          <div class="lane-title">Path B — Live Website (When You or Friends Open WatchIndex)</div>
+          <div class="lane-row">
+            <div class="flow-box">
+              <strong>Your Browser</strong>
+              <span>Loads the React app + built-in <code>default-bg.jpg</code> from <strong>Cloudflare Pages</strong> (free, global CDN).</span>
+            </div>
+            <div class="flow-box">
+              <strong>Cloudflare Worker API</strong>
+              <span>Receives your filter AST / DSL query, builds parameterized SQL, and queries <strong>Turso</strong> directly (no third-party API calls).</span>
+            </div>
+            <div class="flow-box">
+              <strong>Turso Database</strong>
+              <span>Returns matching titles, facets, scores, streaming providers, and your private watch log / shelves / theme prefs.</span>
+            </div>
+            <div class="flow-box">
+              <strong>Direct Image CDNs</strong>
+              <span>Your browser loads poster <code>.jpg</code> files directly from <code>image.tmdb.org</code> or AniList CDN using path strings stored in Turso.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Three Buckets -->
+    <section class="card">
+      <h2>2. Downloaded Files vs API Calls vs Live Browser Requests</h2>
+      <p class="section-lead">Every piece of data in WatchIndex falls into one of these three buckets.</p>
+
+      <div class="three-col">
+        <div class="bucket">
+          <h3>Bulk Downloaded <span class="badge b-green">No API Limit</span></h3>
+          <ul>
+            <li>IMDb <code>title.basics.tsv.gz</code> (title, year, runtime, genres, <code>isAdult</code>)</li>
+            <li>IMDb <code>title.ratings.tsv.gz</code> (IMDb score &amp; vote count)</li>
+            <li>IMDb <code>title.crew.tsv.gz</code> (directors &amp; writers)</li>
+            <li>IMDb <code>title.principals.tsv.gz</code> + <code>name.basics.tsv.gz</code> (top-12 cast + core crew names)</li>
+            <li>Processed inside GitHub Actions using <strong>DuckDB</strong> before uploading only the filtered result to Turso.</li>
+          </ul>
+        </div>
+
+        <div class="bucket">
+          <h3>Fetched via API &amp; Stored <span class="badge b-blue">Batched</span></h3>
+          <ul>
+            <li><strong>TMDB API</strong> (<code>enrich-tmdb</code>): runs title-by-title ordered by <code>imdb_votes DESC</code>.</li>
+            <li>Fills in: exact release date, synopsis, original language, origin countries, TMDB score, <code>IN</code>/<code>US</code>/<code>UK</code> streaming providers (JustWatch data via TMDB), age certs, keywords ("Weighted tags"), studios, networks, budget/revenue/ROI, collections, and <code>poster_path</code>/<code>backdrop_path</code> strings.</li>
+            <li><strong>AniList GraphQL</strong>: currently only fetches <code>anilist_cover_url</code> for rows that already have an <code>anilist_id</code>.</li>
+          </ul>
+        </div>
+
+        <div class="bucket">
+          <h3>Loaded Live by Browser <span class="badge b-slate">Never in DB</span></h3>
+          <ul>
+            <li>Actual poster &amp; backdrop image bytes from <code>image.tmdb.org/t/p/w342/...</code> and AniList CDN.</li>
+            <li>Can be turned off anytime via <strong>Theme &rarr; Load poster images</strong> (falls back to clean text plates).</li>
+            <li>Default Mount Fuji wallpaper (<code>/default-bg.jpg</code>, 250 KB) served statically from Cloudflare Pages.</li>
+            <li>Any custom wallpaper you upload stays <strong>strictly inside your own browser's <code>localStorage</code></strong> (never uploaded to Turso or any server).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Source-by-Source Truth Table -->
+    <section class="card">
+      <h2>3. All 8 Data Sources — What Is Actually Live Today</h2>
+      <p class="section-lead">Exact status of each source shown in your Health page (<code>/health</code>).</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Source</th>
+              <th>How It Runs</th>
+              <th>Current Status</th>
+              <th>Rows in Turso</th>
+              <th>What You Actually Get Today</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>IMDb Non-Commercial Datasets</strong></td>
+              <td>Bulk <code>.tsv.gz</code> download</td>
+              <td><span class="badge b-green">Live &amp; Auto</span></td>
+              <td class="num">69,066</td>
+              <td>Backbone for almost everything: titles, years, runtimes, IMDb scores/votes, IMDb genres, top-12 cast + core crew, <code>isAdult</code> flag.</td>
+            </tr>
+            <tr>
+              <td><strong>TMDB API (+ JustWatch)</strong></td>
+              <td>REST API batch (<code>--enrich-tmdb</code>, 8 workers)</td>
+              <td><span class="badge b-blue">Live · Growing</span></td>
+              <td class="num">~7,430+<br/><span style="font-size:11px;font-weight:400;color:var(--muted);">(3,543 committed before run 52237838449)</span></td>
+              <td>Posters, backdrops, synopses, original language, origin countries, TMDB score, <code>IN</code>/<code>US</code>/<code>UK</code> streaming providers &amp; certs, weighted tags (keywords), studios, networks, budget/revenue/ROI, collections.</td>
+            </tr>
+            <tr>
+              <td><strong>OMDb API</strong></td>
+              <td>Planned trickle (1,000 req/day free key)</td>
+              <td><span class="badge b-amber">Seed Only</span></td>
+              <td class="num">~30–40</td>
+              <td><strong>Not wired into ETL yet.</strong> Only the initial seed titles have Rotten Tomatoes % and Metacritic scores.</td>
+            </tr>
+            <tr>
+              <td><strong>AniList GraphQL</strong></td>
+              <td>Cover URL lookup only</td>
+              <td><span class="badge b-amber">Seed Only (scores)</span></td>
+              <td class="num">6–7</td>
+              <td>Scores, weighted spoiler-safe anime tags, demographics, and multi-cour tables exist <strong>only on the seed anime titles</strong>. Bulk AniList matching/score sync is not wired yet.</td>
+            </tr>
+            <tr>
+              <td><strong>Jikan (MyAnimeList)</strong></td>
+              <td>Health probe only</td>
+              <td><span class="badge b-red">Offline / Seed Only</span></td>
+              <td class="num">6</td>
+              <td>MAL scores exist only on seed anime titles. The free Jikan endpoint returned <code>ConnectionError</code> in the latest health probe.</td>
+            </tr>
+            <tr>
+              <td><strong>TVmaze</strong></td>
+              <td>Health probe only</td>
+              <td><span class="badge b-slate">Probe Only</span></td>
+              <td class="num">7</td>
+              <td>Checked for connectivity (<code>healthy</code>, ~418 ms) in <code>--probe-sources</code>, but not yet enriching airing schedules for all 69k titles.</td>
+            </tr>
+            <tr>
+              <td><strong>Kitsu</strong></td>
+              <td>Health probe only</td>
+              <td><span class="badge b-slate">Probe Only</span></td>
+              <td class="num">6</td>
+              <td>Checked as a keyless anime fallback (<code>healthy</code>, ~234 ms), not yet enriching full catalog.</td>
+            </tr>
+            <tr>
+              <td><strong>Wikidata</strong></td>
+              <td>Seed only</td>
+              <td><span class="badge b-amber">Seed Only</span></td>
+              <td class="num">24</td>
+              <td>Festival awards (Oscar, Cannes, BAFTA, Venice) exist only on initial seed titles; SPARQL award ingestion is not wired into the live ETL yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Field-by-Field Matrix -->
+    <section class="card">
+      <h2>4. Where Every Filter &amp; Field Comes From</h2>
+      <p class="section-lead">Why some filters match all 69,067 titles while others only match a slice right now.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Field / Filter</th>
+              <th>Primary Source</th>
+              <th>Coverage Today</th>
+              <th>Important Caveat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Title, Year, Runtime, Kind</strong></td>
+              <td>IMDb TSVs</td>
+              <td><span class="badge b-green">~100% (69k)</span></td>
+              <td>Only titles with <code>imdb_votes &ge; 1,000</code> are imported right now.</td>
+            </tr>
+            <tr>
+              <td><strong>IMDb Rating, Votes, Weighted, Hidden Gem</strong></td>
+              <td>IMDb <code>title.ratings</code></td>
+              <td><span class="badge b-green">~100% (69k)</span></td>
+              <td><code>Weighted</code> is Bayesian-smoothed (25k prior votes); <code>Hidden Gem</code> is derived from rating vs vote count.</td>
+            </tr>
+            <tr>
+              <td><strong>Cast &amp; Crew (Director, Writer, Actor...)</strong></td>
+              <td>IMDb <code>principals</code> + <code>names</code></td>
+              <td><span class="badge b-green">940k credits</span></td>
+              <td>Capped at top-12 cast + core crew to stay comfortably inside Turso's 5 GB free tier.</td>
+            </tr>
+            <tr>
+              <td><strong>Genres</strong></td>
+              <td>IMDb <code>basics</code></td>
+              <td><span class="badge b-green">~100% (69k)</span></td>
+              <td>Up to 3 genres per title from IMDb. (Sometimes omits Comedy or Romance on hybrid films.)</td>
+            </tr>
+            <tr>
+              <td><strong>Subgenres &amp; Vibes</strong></td>
+              <td>Derived YAML rules (<code>subgenre_map.yaml</code>)</td>
+              <td><span class="badge b-blue">Derived</span></td>
+              <td>Computed from IMDb genres + TMDB keywords. Note: <code>Rom-Com</code> currently derives from <code>Comedy + Romance</code> rather than TMDB's <code>romcom</code> keyword.</td>
+            </tr>
+            <tr>
+              <td><strong>Weighted Tags / Keywords</strong></td>
+              <td>TMDB keywords (+ AniList on seed)</td>
+              <td><span class="badge b-blue">TMDB-enriched rows (~7.4k+)</span></td>
+              <td>Separate from Subgenres! Example: TMDB tags rom-coms as <code>romcom</code> (one word), not <code>romantic comedy</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Posters, Backdrops, Synopses</strong></td>
+              <td>TMDB API</td>
+              <td><span class="badge b-blue">TMDB-enriched rows (~7.4k+)</span></td>
+              <td>Unenriched rows cleanly show text plates until a future batch reaches them.</td>
+            </tr>
+            <tr>
+              <td><strong>Original Language, Origin Country, Certs, Streaming</strong></td>
+              <td>TMDB API (JustWatch)</td>
+              <td><span class="badge b-blue">TMDB-enriched rows (~7.4k+)</span></td>
+              <td><code>IN</code>, <code>US</code>, and <code>UK</code> providers/certs are saved. Titles without TMDB enrichment won't show up when filtering by <code>lang:en</code> or <code>Netflix</code>!</td>
+            </tr>
+            <tr>
+              <td><strong>TMDB Score, Studios, Networks, Budget / ROI, Collections</strong></td>
+              <td>TMDB API</td>
+              <td><span class="badge b-blue">TMDB-enriched rows (~7.4k+)</span></td>
+              <td>ROI is only computed when TMDB has both budget and revenue.</td>
+            </tr>
+            <tr>
+              <td><strong>Rotten Tomatoes % &amp; Metacritic</strong></td>
+              <td>OMDb API</td>
+              <td><span class="badge b-amber">Seed only (~40)</span></td>
+              <td>Filters are now wired in UI/API, but the OMDb daily trickle job isn't running yet.</td>
+            </tr>
+            <tr>
+              <td><strong>AniList %, MAL Score, Anime Cours, Spoiler Ranks</strong></td>
+              <td>AniList / Jikan</td>
+              <td><span class="badge b-amber">Seed only (~7)</span></td>
+              <td>Filters are now wired in UI/API, but bulk anime metadata/score sync isn't running yet.</td>
+            </tr>
+            <tr>
+              <td><strong>Awards (Oscar, Cannes, BAFTA, Venice)</strong></td>
+              <td>Wikidata</td>
+              <td><span class="badge b-amber">Seed only (24)</span></td>
+              <td>Full SPARQL ingestion not built yet.</td>
+            </tr>
+            <tr>
+              <td><strong>Personal Watch Status, Notes, Lists, Shelves, Theme Prefs</strong></td>
+              <td>WatchIndex users</td>
+              <td><span class="badge b-green">Live &amp; Private</span></td>
+              <td>Stored in Turso keyed strictly to your private profile ID. Custom wallpaper image stays only in your browser's <code>localStorage</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Auto-updating vs Missing -->
+    <section class="card">
+      <h2>5. What Auto-Updates vs What's Still Missing</h2>
+      <p class="section-lead">Your GitHub Actions workflow (<code>.github/workflows/sync-catalog.yml</code>) runs automatically every week.</p>
+
+      <div class="checklist">
+        <div class="check-box auto">
+          <h3>Runs Automatically (Every Sunday 03:00 UTC / 08:30 AM IST)</h3>
+          <ul>
+            <li>Re-downloads IMDb <code>.tsv.gz</code> files so new releases and updated ratings/votes are added.</li>
+            <li>Rebuilds cast &amp; crew credits for kept titles (<code>imdb_votes &ge; 1,000</code>).</li>
+            <li>Runs <code>--enrich-tmdb --enrich-limit 3000</code> (8 concurrent workers) to enrich the <strong>next 3,000</strong> unenriched titles every week.</li>
+            <li>Recomputes <code>facet_counts</code> atomically inside Turso.</li>
+            <li>You can also trigger manual <code>enrich-tmdb</code> runs anytime from GitHub Actions with a custom <code>enrich_limit</code>.</li>
+          </ul>
+        </div>
+
+        <div class="check-box miss">
+          <h3>Not Built / Not Automated Yet</h3>
+          <ul>
+            <li><strong>OMDb trickle (RT &amp; Metacritic):</strong> Free key allows 1,000 requests/day; we haven't wired a nightly/weekly OMDb fetcher yet.</li>
+            <li><strong>AniList &amp; MAL bulk scores/tags/cours:</strong> Only seed anime have these scores right now; Jikan (MAL) is also currently offline in probes.</li>
+            <li><strong>Streaming provider refresh:</strong> Weekly runs enrich <em>new/unenriched</em> titles, not titles that were enriched months ago — so if a movie leaves Netflix next month, it won't auto-update unless we add a refresh queue (e.g. TMDB <code>/changes</code>).</li>
+            <li><strong>Wikidata awards &amp; TVmaze airing status:</strong> Currently seed/probe only.</li>
+            <li><strong>Obscure titles (&lt; 1,000 votes):</strong> Intentionally skipped right now to keep Turso fast and compact (~290 MB vs 5 GB free cap). Lowering <code>min_votes</code> is a one-knob change if you ever want more.</li>
+            <li><strong>Local dev DB vs Live Turso:</strong> When running locally on <code>localhost</code>/<code>127.0.0.1</code>, the API uses your local <code>data/dev.sqlite</code> (45 seed titles with real RT/MC/AniList/MAL scores) instead of the 69k-title live Turso DB.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Quick FAQ -->
+    <section class="card">
+      <h2>6. Quick FAQ</h2>
+      <div class="faq">
+        <div class="faq-item">
+          <strong>Why did filtering by <code>lang:en</code> or <code>Netflix</code> return fewer movies than expected?</strong>
+          <p>Because IMDb's bulk files don't include original language or streaming providers — only TMDB-enriched rows have those fields. Right now ~7.4k+ highest-voted titles are enriched (and another 3,000 get added every Sunday, or faster via manual GitHub Actions runs).</p>
+        </div>
+        <div class="faq-item">
+          <strong>Why are posters missing on some obscure movies?</strong>
+          <p>Same reason: either that title hasn't reached the front of the TMDB enrichment queue yet (queue is ordered by <code>imdb_votes DESC</code>), or TMDB has no poster for it. Until then, WatchIndex displays a clean text plate fallback.</p>
+        </div>
+        <div class="faq-item">
+          <strong>Why can't I see Rotten Tomatoes / Metacritic / AniList / MAL scores on most live titles?</strong>
+          <p>The database columns and Explorer filters are already built and working (you can see them on the 45 local seed titles!), but the automated fetchers for OMDb (RT/Metacritic), AniList scores, and MAL aren't wired into <code>watchindex_etl.py</code> yet.</p>
+        </div>
+        <div class="faq-item">
+          <strong>What's the difference between "local preview" and the "live website" database?</strong>
+          <p>Live (<code>watch-index.pages.dev</code>) reads the 69,067-title Turso cloud DB. Local dev (<code>127.0.0.1:5175</code>) reads <code>data/dev.sqlite</code> (45 hand-picked seed titles) so testing is instant and never modifies production data.</p>
+        </div>
+        <div class="faq-item">
+          <strong>How much does this whole setup cost per month?</strong>
+          <p><strong>$0 / month.</strong> Cloudflare Pages, Cloudflare Workers, Turso (290 MB / 5 GB), GitHub Actions, IMDb datasets, TMDB API, AniList GraphQL, and OMDb free tier all fit inside free tiers.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Glossary -->
+    <section class="card">
+      <h2>7. Plain-English Glossary</h2>
+      <div class="glossary">
+        <div class="gloss-item"><strong>ETL Pipeline:</strong> A background script (<code>watchindex_etl.py</code>) that Downloads, Cleans/Transforms, and Loads data into your database.</div>
+        <div class="gloss-item"><strong>Enrichment:</strong> Filling in extra details (posters, streaming, synopses, RT scores) on titles that IMDb's bulk files left blank.</div>
+        <div class="gloss-item"><strong>Turso:</strong> Your single free cloud SQLite database storing all catalog metadata plus private user lists, shelves, and watch logs.</div>
+        <div class="gloss-item"><strong>DuckDB:</strong> A fast temporary engine inside GitHub Actions used to crunch huge multi-million-row IMDb spreadsheets before uploading only what you want.</div>
+        <div class="gloss-item"><strong>TMDB / JustWatch:</strong> TMDB provides rich movie/TV metadata and posters, and bundles JustWatch streaming availability (<code>IN</code>/<code>US</code>/<code>UK</code>).</div>
+        <div class="gloss-item"><strong>OMDb:</strong> A free API (1,000 req/day limit) used specifically to fetch Rotten Tomatoes % and Metacritic critic scores.</div>
+        <div class="gloss-item"><strong>CDN:</strong> Fast image servers run by TMDB/AniList. Your browser downloads poster <code>.jpg</code> files directly from them.</div>
+        <div class="gloss-item"><strong>Bayesian Weighted Score:</strong> Smooths raw IMDb ratings with a 25,000-vote baseline so obscure 1,000-vote 9.8 titles don't outrank classics like <em>12 Angry Men</em>.</div>
+      </div>
+    </section>
+
+    <footer>
+      WatchIndex · Current Data Strategy Guide · Generated Dec 28, 2026 directly from <code>services/etl/watchindex_etl.py</code>, <code>.github/workflows/sync-catalog.yml</code>, and live <code>/sources/status</code>.
+    </footer>
+  </div>
+</body>
+</html>

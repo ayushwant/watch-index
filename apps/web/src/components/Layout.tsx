@@ -10,6 +10,7 @@ import {
   Palette,
   Scale,
   Search,
+  Settings,
   Users,
   X,
 } from 'lucide-react';
@@ -112,6 +113,20 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             >
               <Keyboard className="h-4 w-4" />
             </button>
+            <NavLink
+              to="/settings"
+              aria-label="Settings"
+              title="Settings & filter logic"
+              className={({ isActive }) =>
+                `inline-flex items-center justify-center rounded-[8px] border p-1.5 transition-colors ${
+                  isActive
+                    ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                    : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)]'
+                }`
+              }
+            >
+              <Settings className="h-4 w-4" />
+            </NavLink>
             <button
               type="button"
               onClick={() => setThemeOpen((o) => !o)}

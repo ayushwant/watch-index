@@ -40,7 +40,9 @@ const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: 'votes', label: 'IMDb Votes' },
   { value: 'gem', label: 'Hidden Gem Score' },
   { value: 'rt', label: 'Rotten Tomatoes' },
+  { value: 'metacritic', label: 'Metacritic Score' },
   { value: 'anilist', label: 'AniList Score' },
+  { value: 'mal', label: 'MAL Score' },
   { value: 'year_desc', label: 'Newest First' },
   { value: 'year_asc', label: 'Oldest First' },
   { value: 'runtime_asc', label: 'Shortest Runtime' },
@@ -50,7 +52,7 @@ const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
 ];
 
 export const ExplorerPage: React.FC = () => {
-  const { country, compareIds, toggleCompare, archivalPlatesOnly, setArchivalPlatesOnly, notify } = useApp();
+  const { country, compareIds, toggleCompare, archivalPlatesOnly, setArchivalPlatesOnly, filterLogicDefaults, notify } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const shelfIdParam = searchParams.get('shelf');
 
@@ -58,6 +60,7 @@ export const ExplorerPage: React.FC = () => {
     const rawQ = searchParams.get('q') ?? '';
     return parseDsl(rawQ, {
       ...DEFAULT_FILTER,
+      ...filterLogicDefaults,
       country,
       sort: (searchParams.get('sort') as SortKey) || 'weighted',
     });
@@ -76,7 +79,11 @@ export const ExplorerPage: React.FC = () => {
   });
   const [hits, setHits] = useState<TitleSummary[]>([]);
   const [facets, setFacets] = useState<Record<string, FacetBucket[]>>({});
-  const [meta, setMeta] = useState({ totalHits: 0, searchMs: 0, snapshotVersion: '' });
+  const [meta, setMeta] = useState<{ totalHits: number; exactMatchCount?: number; searchMs: number; snapshotVersion: string }>({
+    totalHits: 0,
+    searchMs: 0,
+    snapshotVersion: '',
+  });
   const [loading, setLoading] = useState(true);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
@@ -107,11 +114,15 @@ export const ExplorerPage: React.FC = () => {
     };
   }, [shelfIdParam, notify]);
 
-  // Sync country switches from Theme popover
+  // Sync country switches & filter logic defaults from Settings/Theme
   useEffect(() => {
     if (shelfIdParam) return;
-    setFilter((prev) => (prev.country === country ? prev : { ...prev, country }));
-  }, [country, shelfIdParam]);
+    setFilter((prev) => ({
+      ...prev,
+      ...filterLogicDefaults,
+      country,
+    }));
+  }, [country, filterLogicDefaults, shelfIdParam]);
 
   const switchView = (next: ViewMode) => {
     setView(next);
@@ -145,6 +156,7 @@ export const ExplorerPage: React.FC = () => {
         setFacets(res.facets);
         setMeta({
           totalHits: res.meta.totalHits,
+          exactMatchCount: res.meta.exactMatchCount,
           searchMs: res.meta.searchMs,
           snapshotVersion: res.meta.snapshotVersion,
         });
@@ -165,6 +177,7 @@ export const ExplorerPage: React.FC = () => {
     e.preventDefault();
     const parsed = parseDsl(dslDraft, {
       ...DEFAULT_FILTER,
+      ...filterLogicDefaults,
       country,
       sort: filter.sort,
     });
@@ -193,7 +206,7 @@ export const ExplorerPage: React.FC = () => {
 
   const handleClear = () => {
     setHistory((h) => [...h.slice(-9), filter]);
-    const clean = { ...DEFAULT_FILTER, country };
+    const clean = { ...DEFAULT_FILTER, ...filterLogicDefaults, country };
     setFilter(clean);
     setDslDraft('');
     setActiveShelfName(null);
@@ -326,18 +339,23 @@ export const ExplorerPage: React.FC = () => {
           </div>
 
           <div className="text-xs tabular-nums text-[var(--on-surface-variant)]">
-            <strong className="font-semibold text-[var(--on-surface)]">{meta.totalHits.toLocaleString()}</strong> hits ·{' '}
-            <span>{meta.searchMs} ms</span>
+            <strong className="font-semibold text-[var(--on-surface)]">{meta.totalHits.toLocaleString()}</strong> hits
+            {meta.exactMatchCount !== undefined && meta.exactMatchCount < meta.totalHits && (
+              <span className="ml-1.5 rounded-full border border-[var(--primary-border)] bg-[var(--primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--primary-text)]">
+                {meta.exactMatchCount.toLocaleString()} exact (AND) · {(meta.totalHits - meta.exactMatchCount).toLocaleString()} partial (OR)
+              </span>
+            )}{' '}
+            · <span>{meta.searchMs} ms</span>
           </div>
         </div>
       </div>
 
       {/* Main Split: Left Filter Workbench + Results */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[290px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[316px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
-          <div className="panel sticky top-[72px] max-h-[calc(100vh-92px)] overflow-y-auto p-3.5">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-xs font-bold text-[var(--on-surface)]">Filter Workbench</span>
+          <div className="panel sticky top-[72px] max-h-[calc(100vh-92px)] overflow-y-auto p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-bold text-[var(--on-surface)]">Filter Workbench</span>
               <span className="rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-container)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--on-surface-variant)]">
                 {country}
               </span>

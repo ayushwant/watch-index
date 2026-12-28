@@ -1,4 +1,5 @@
 import type { MediaKind } from './schema.js';
+import { SEED_EXTRA_TITLES } from './seed-extra.js';
 
 export interface SeedCredit {
   name: string;
@@ -144,7 +145,7 @@ export const SEED_TITLES: SeedTitle[] = [
     releaseDate: '2023-09-29', releaseYear: 2023, endYear: 2024, runtimeMin: 24, seasonCount: 1, episodeCount: 28,
     imdbRating: 8.9, imdbVotes: 54000, tmdbScore: 8.8, anilistScore: 91, anilistFavourites: 98000, malScore: 9.32,
     pacingScore: 28, toneScore: 22, originalLanguage: 'ja', originCountries: ['JP'],
-    genres: ['Adventure', 'Drama', 'Fantasy'], subgenres: ['Cozy', 'Iyashikei', 'Slow Burn', 'Slice of Life'],
+    genres: ['Adventure', 'Drama', 'Fantasy', 'Animation'], subgenres: ['Cozy', 'Iyashikei', 'Slow Burn', 'Slice of Life'],
     tags: [
       { label: 'Female Protagonist', tagType: 'anilist_tag', rank: 96 },
       { label: 'Travel', tagType: 'anilist_tag', rank: 94 },
@@ -586,7 +587,7 @@ export const SEED_TITLES: SeedTitle[] = [
     releaseDate: '2004-04-07', releaseYear: 2004, endYear: 2005, runtimeMin: 24, seasonCount: 1, episodeCount: 74,
     imdbRating: 8.7, imdbVotes: 150000, tmdbScore: 8.5, anilistScore: 88, anilistFavourites: 98000, malScore: 8.88,
     pacingScore: 30, toneScore: 88, originalLanguage: 'ja', originCountries: ['JP'],
-    genres: ['Crime', 'Drama', 'Mystery', 'Thriller'], subgenres: ['Psychological', 'Slow Burn', 'Neo-Noir'],
+    genres: ['Crime', 'Drama', 'Mystery', 'Thriller', 'Animation'], subgenres: ['Psychological', 'Slow Burn', 'Neo-Noir'],
     tags: [{ label: 'Seinen', tagType: 'anilist_tag', rank: 96 }, { label: 'Psychological', tagType: 'anilist_tag', rank: 95 }, { label: 'Conspiracy', tagType: 'anilist_tag', rank: 84, isSpoiler: true }],
     demographic: 'Seinen', sourceMaterial: 'Manga', animeSeason: 'Spring 2004',
     credits: [{ name: 'Masayuki Kojima', role: 'director' }, { name: 'Kuniaki Haishima', role: 'composer' }],
@@ -606,7 +607,7 @@ export const SEED_TITLES: SeedTitle[] = [
     releaseDate: '1998-04-03', releaseYear: 1998, endYear: 1999, runtimeMin: 24, seasonCount: 1, episodeCount: 26,
     imdbRating: 8.9, imdbVotes: 152000, tmdbScore: 8.6, anilistScore: 86, anilistFavourites: 102000, malScore: 8.75,
     pacingScore: 62, toneScore: 48, originalLanguage: 'ja', originCountries: ['JP'],
-    genres: ['Sci-Fi', 'Action', 'Crime', 'Drama'], subgenres: ['Space Opera', 'Neo-Noir'],
+    genres: ['Sci-Fi', 'Action', 'Crime', 'Drama', 'Animation'], subgenres: ['Space Opera', 'Neo-Noir'],
     tags: [{ label: 'Space', tagType: 'anilist_tag', rank: 95 }, { label: 'Found Family', tagType: 'anilist_tag', rank: 84 }],
     demographic: 'Seinen', sourceMaterial: 'Original', animeSeason: 'Spring 1998',
     credits: [{ name: 'Shinichiro Watanabe', role: 'director' }, { name: 'Yoko Kanno', role: 'composer' }],
@@ -625,7 +626,7 @@ export const SEED_TITLES: SeedTitle[] = [
     releaseDate: '1998-02-28', releaseYear: 1998, runtimeMin: 81,
     imdbRating: 8.0, imdbVotes: 110000, tmdbScore: 8.3, anilistScore: 85, anilistFavourites: 62000, malScore: 8.55, rtScore: 83,
     pacingScore: 76, toneScore: 90, originalLanguage: 'ja', originCountries: ['JP'],
-    genres: ['Thriller', 'Mystery', 'Horror'], subgenres: ['Psychological', 'Surreal'],
+    genres: ['Thriller', 'Mystery', 'Horror', 'Animation'], subgenres: ['Psychological', 'Surreal'],
     tags: [{ label: 'Psychological', tagType: 'anilist_tag', rank: 96 }, { label: 'Dissociative Identity', tagType: 'anilist_tag', rank: 82, isSpoiler: true }],
     demographic: 'Seinen', sourceMaterial: 'Novel',
     credits: [{ name: 'Satoshi Kon', role: 'director' }, { name: 'Sadayuki Murai', role: 'writer' }],
@@ -644,7 +645,7 @@ export const SEED_TITLES: SeedTitle[] = [
     releaseDate: '2001-07-20', releaseYear: 2001, runtimeMin: 125,
     imdbRating: 8.6, imdbVotes: 890000, tmdbScore: 8.5, anilistScore: 86, anilistFavourites: 115000, malScore: 8.77, rtScore: 96, metacriticScore: 96,
     pacingScore: 46, toneScore: 20, originalLanguage: 'ja', originCountries: ['JP'],
-    genres: ['Adventure', 'Fantasy', 'Family'], subgenres: ['Coming of Age', 'Cozy'],
+    genres: ['Adventure', 'Fantasy', 'Family', 'Animation'], subgenres: ['Coming of Age', 'Cozy'],
     tags: [{ label: 'Mythology', tagType: 'anilist_tag', rank: 88 }],
     demographic: 'All Ages', sourceMaterial: 'Original',
     credits: [{ name: 'Hayao Miyazaki', role: 'director' }, { name: 'Joe Hisaishi', role: 'composer' }],
@@ -665,7 +666,7 @@ export const SEED_TITLES: SeedTitle[] = [
     releaseDate: '2019-07-08', releaseYear: 2019, endYear: 2023, runtimeMin: 24, seasonCount: 2, episodeCount: 48,
     imdbRating: 8.8, imdbVotes: 115000, tmdbScore: 8.5, anilistScore: 87, anilistFavourites: 84000, malScore: 8.76,
     pacingScore: 68, toneScore: 70, originalLanguage: 'ja', originCountries: ['JP'],
-    genres: ['Action', 'Adventure', 'Drama', 'History'], subgenres: ['Epic', 'Character Study'],
+    genres: ['Action', 'Adventure', 'Drama', 'History', 'Animation'], subgenres: ['Epic', 'Character Study'],
     tags: [{ label: 'Seinen', tagType: 'anilist_tag', rank: 97 }, { label: 'Historical', tagType: 'anilist_tag', rank: 94 }],
     demographic: 'Seinen', sourceMaterial: 'Manga', animeSeason: 'Summer 2019',
     credits: [{ name: 'Shuhei Yabuta', role: 'director' }, { name: 'Hiroshi Seko', role: 'writer' }],
@@ -739,7 +740,7 @@ export const SEED_TITLES: SeedTitle[] = [
     title: 'Arcane', releaseDate: '2021-11-06', releaseYear: 2021, endYear: 2024, runtimeMin: 42, seasonCount: 2, episodeCount: 18,
     imdbRating: 9.0, imdbVotes: 365000, tmdbScore: 8.8, rtScore: 100,
     pacingScore: 78, toneScore: 68, originalLanguage: 'en', originCountries: ['US', 'FR'],
-    genres: ['Action', 'Sci-Fi', 'Drama', 'Fantasy'], subgenres: ['Steampunk', 'Political'],
+    genres: ['Action', 'Sci-Fi', 'Drama', 'Fantasy', 'Animation'], subgenres: ['Steampunk', 'Political'],
     tags: [{ label: 'Sisters', tagType: 'keyword', rank: 95 }],
     sourceMaterial: 'Video Game',
     credits: [{ name: 'Christian Linke', role: 'creator' }, { name: 'Alex Yee', role: 'creator' }],
@@ -960,7 +961,7 @@ export const SEED_TITLES: SeedTitle[] = [
     releaseDate: '2006-11-25', releaseYear: 2006, runtimeMin: 90,
     imdbRating: 7.7, imdbVotes: 102000, tmdbScore: 7.8, anilistScore: 80, anilistFavourites: 36000, malScore: 8.03, rtScore: 86, metacriticScore: 81,
     pacingScore: 80, toneScore: 46, originalLanguage: 'ja', originCountries: ['JP'],
-    genres: ['Sci-Fi', 'Mystery', 'Thriller', 'Fantasy'], subgenres: ['Surreal', 'Psychological'],
+    genres: ['Sci-Fi', 'Mystery', 'Thriller', 'Fantasy', 'Animation'], subgenres: ['Surreal', 'Psychological'],
     tags: [{ label: 'Dreams', tagType: 'anilist_tag', rank: 98 }],
     demographic: 'Seinen', sourceMaterial: 'Novel',
     credits: [{ name: 'Satoshi Kon', role: 'director' }, { name: 'Susumu Hirasawa', role: 'composer' }],
@@ -1006,6 +1007,7 @@ export const SEED_TITLES: SeedTitle[] = [
     providers: {},
     synopsis: 'Non-explicit sample record flagged isAdult = 1 so you can verify the toggle and DSL adult:true filter behave properly before importing the full IMDb dataset.',
   },
+  ...SEED_EXTRA_TITLES,
 ];
 
 export const SEED_USERS = [
@@ -1015,12 +1017,12 @@ export const SEED_USERS = [
 ];
 
 export const SEED_SOURCE_HEALTH = [
-  { source: 'imdb', label: 'IMDb Local', status: 'healthy' as const, latencyMs: 4, recordCount: 45, lastSyncAt: '2026-12-27T03:00:00Z', note: 'Sample seed loaded (full ETL ready for ~500k)' },
-  { source: 'tmdb', label: 'TMDB + JustWatch', status: 'healthy' as const, latencyMs: 18, recordCount: 44, lastSyncAt: '2026-12-27T03:02:00Z', note: 'IN / US / UK providers & certifications ready' },
-  { source: 'anilist', label: 'AniList', status: 'healthy' as const, latencyMs: 22, recordCount: 6, lastSyncAt: '2026-12-27T03:03:00Z', note: 'Weighted spoiler-safe tags & cours' },
-  { source: 'tvmaze', label: 'TVmaze', status: 'healthy' as const, latencyMs: 36, recordCount: 7, lastSyncAt: '2026-12-27T03:04:00Z', note: 'CC BY-SA 4.0 airing status' },
-  { source: 'wikidata', label: 'Wikidata', status: 'healthy' as const, latencyMs: 41, recordCount: 24, lastSyncAt: '2026-12-27T03:05:00Z', note: 'CC0 awards, craft & locations' },
-  { source: 'kitsu', label: 'Kitsu', status: 'optional' as const, latencyMs: null, recordCount: 6, lastSyncAt: null, note: 'Keyless anime fallback tier' },
-  { source: 'omdb', label: 'OMDb', status: 'optional' as const, latencyMs: null, recordCount: 30, lastSyncAt: null, note: 'RT / Metacritic trickle queue (950/day)' },
-  { source: 'jikan', label: 'Jikan (MAL)', status: 'offline' as const, latencyMs: null, recordCount: 6, lastSyncAt: null, note: 'Cached MAL scores retained on HTTP 429' },
+  { source: 'imdb', label: 'IMDb Local', status: 'healthy' as const, latencyMs: 4, recordCount: 109, lastSyncAt: '2026-12-28T07:00:00Z', note: '110-title rich local seed (full ETL supports 69k+)' },
+  { source: 'tmdb', label: 'TMDB + JustWatch', status: 'healthy' as const, latencyMs: 18, recordCount: 108, lastSyncAt: '2026-12-28T07:02:00Z', note: 'IN / US / UK providers, certs & posters ready' },
+  { source: 'anilist', label: 'AniList', status: 'healthy' as const, latencyMs: 22, recordCount: 17, lastSyncAt: '2026-12-28T07:03:00Z', note: 'Scores, covers, weighted tags & cours' },
+  { source: 'tvmaze', label: 'TVmaze', status: 'healthy' as const, latencyMs: 36, recordCount: 7, lastSyncAt: '2026-12-28T07:04:00Z', note: 'CC BY-SA 4.0 airing status' },
+  { source: 'wikidata', label: 'Wikidata', status: 'healthy' as const, latencyMs: 41, recordCount: 50, lastSyncAt: '2026-12-28T07:05:00Z', note: 'CC0 awards, craft & locations' },
+  { source: 'kitsu', label: 'Kitsu', status: 'optional' as const, latencyMs: null, recordCount: 17, lastSyncAt: null, note: 'Keyless anime fallback tier' },
+  { source: 'omdb', label: 'OMDb', status: 'healthy' as const, latencyMs: 85, recordCount: 91, lastSyncAt: '2026-12-28T07:06:00Z', note: 'RT / Metacritic critic scores (local seed)' },
+  { source: 'jikan', label: 'Jikan (MAL)', status: 'offline' as const, latencyMs: null, recordCount: 17, lastSyncAt: null, note: 'Cached MAL scores retained on HTTP 429' },
 ];
