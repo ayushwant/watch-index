@@ -16,11 +16,13 @@ Compatible with Python 3.9+ (local macOS) and Python 3.12+ (GitHub Actions).
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import math
 import os
 import pathlib
 import sys
+import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -877,12 +879,28 @@ def enrich_tmdb_metadata(
     if not rows:
         return 0, 0
 
-    session = requests.Session()
-    stmts: List[Tuple[str, Sequence[Any]]] = []
-    tmdb_updated = 0
-    anilist_updated = 0
+    session_local = threading.local()
 
-    for row in rows:
+    def _get_session() -> requests.Session:
+        sess = getattr(session_local, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            session_local.session = sess
+        return sess
+
+    def _get_json(sess: requests.Session, url: str) -> Optional[Dict[str, Any]]:
+        for attempt in range(2):
+            r = sess.get(url, timeout=12)
+            if r.status_code == 200:
+                return r.json()
+            if r.status_code == 429 and attempt == 0:
+                wait_s = min(4.0, float(r.headers.get("Retry-After", "1.5") or 1.5))
+                time.sleep(wait_s)
+                continue
+            return None
+        return None
+
+    def _fetch_one(row: Dict[str, Any]) -> Tuple[int, Optional[Dict[str, Any]], Optional[str]]:
         uid = int(row["uid"])
         imdb_id = row.get("imdb_id")
         tmdb_id = int(row["tmdb_id"]) if row.get("tmdb_id") is not None else None
@@ -898,24 +916,44 @@ def enrich_tmdb_metadata(
         except Exception:
             existing_genres = []
 
+        enr: Optional[Dict[str, Any]] = None
         if tmdb_api_key and (not row.get("original_language") or not row.get("poster_path")):
-            data: Optional[Dict[str, Any]] = None
+            sess = _get_session()
             try:
                 if not tmdb_id and imdb_id:
-                    r_find = session.get(
+                    find_payload = _get_json(
+                        sess,
                         f"https://api.themoviedb.org/3/find/{imdb_id}?api_key={tmdb_api_key}&external_source=imdb_id",
-                        timeout=12,
                     )
-                    if r_find.status_code == 200:
-                        hits = r_find.json().get("tv_results" if is_tv else "movie_results") or []
+                    if find_payload:
+                        hits = find_payload.get("tv_results" if is_tv else "movie_results") or []
                         if hits:
                             tmdb_id = int(hits[0]["id"])
                 if tmdb_id:
-                    r_det = session.get(build_tmdb_detail_url(media_type, tmdb_id, tmdb_api_key), timeout=12)
-                    if r_det.status_code == 200:
-                        data = r_det.json()
-                if data:
-                    enr = extract_tmdb_enrichment(data, is_tv, existing_genres, rules)
+                    data = _get_json(sess, build_tmdb_detail_url(media_type, tmdb_id, tmdb_api_key))
+                    if data:
+                        enr = extract_tmdb_enrichment(data, is_tv, existing_genres, rules)
+            except Exception:
+                enr = None
+
+        new_cover: Optional[str] = None
+        if anilist_id and not row.get("anilist_cover_url"):
+            new_cover = fetch_anilist_cover(anilist_id)
+
+        return uid, enr, new_cover
+
+    stmts: List[Tuple[str, Sequence[Any]]] = []
+    tmdb_updated = 0
+    anilist_updated = 0
+    chunk_size = 100
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for start in range(0, len(rows), chunk_size):
+            chunk = rows[start : start + chunk_size]
+            futures = [pool.submit(_fetch_one, row) for row in chunk]
+            for fut in as_completed(futures):
+                uid, enr, new_cover = fut.result()
+                if enr:
                     tmdb_updated += 1
                     stmts.append(
                         (
@@ -1010,22 +1048,16 @@ def enrich_tmdb_metadata(
                                 (uid, kw),
                             )
                         )
-            except Exception:
-                pass
-            time.sleep(0.06)
 
-        if anilist_id and not row.get("anilist_cover_url"):
-            new_cover = fetch_anilist_cover(anilist_id)
-            if new_cover:
-                anilist_updated += 1
-                stmts.append(
-                    ("UPDATE titles SET anilist_cover_url = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?", (new_cover, uid))
-                )
-            time.sleep(0.2)
+                if new_cover:
+                    anilist_updated += 1
+                    stmts.append(
+                        ("UPDATE titles SET anilist_cover_url = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?", (new_cover, uid))
+                    )
 
-        if len(stmts) >= 200:
-            turso.execute_batch(stmts)
-            stmts = []
+                if len(stmts) >= 200:
+                    turso.execute_batch(stmts)
+                    stmts = []
 
     if stmts:
         turso.execute_batch(stmts)

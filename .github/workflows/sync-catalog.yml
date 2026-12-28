@@ -21,7 +21,7 @@ on:
       enrich_limit:
         description: 'Max titles to enrich from TMDB (+ IN providers/certs/lang/posters)'
         required: false
-        default: '1000'
+        default: '3000'
 
 permissions:
   contents: read
