@@ -194,7 +194,7 @@ export const ThemePopover: React.FC<ThemePopoverProps> = ({ open, onClose }) => 
         )}
 
         <p className="text-[11px] text-[var(--on-surface-variant)]">
-          Your image stays private in this browser.
+          Default wallpaper is built in; uploaded images stay private in this browser.
         </p>
       </fieldset>
 

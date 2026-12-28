@@ -14,6 +14,21 @@ test('buildFilterQuery parameterizes DSL safely against SQL injection', () => {
   assert.ok(built.whereSql.includes('t.is_adult = 0'), 'isAdult=1 must be hidden by default');
 });
 
+test('buildFilterQuery always ANDs separate genre and subgenre sections', () => {
+  const ast = {
+    ...parseDsl('kind:movie imdb>=7.5'),
+    genres: ['Romance'],
+    subgenres: ['Rom-Com'],
+    genreMode: 'any' as const,
+  };
+  const built = buildFilterQuery(ast, 'u_maya');
+  assert.match(
+    built.whereSql,
+    /EXISTS \(SELECT 1 FROM json_each\(t\.genres_json\)[\s\S]*\)\s+AND\s+\(\(EXISTS \(SELECT 1 FROM json_each\(t\.subgenres_json\)/,
+    'Genres and Subgenres sections must be combined with AND even when genreMode is any',
+  );
+});
+
 test('strict two-user isolation blocks cross-user reads/writes on lists, shelves, watch state, and theme prefs', async () => {
   const db = createClient({ url: ':memory:' });
   await runSchemaAndSeed(db);
@@ -87,8 +102,9 @@ test('strict two-user isolation blocks cross-user reads/writes on lists, shelves
   const aliceShelves = (await (await app.request(`${base}/saved-filters`, { headers: userA }, env)).json()) as {
     savedFilters: Array<{ filterId: string; name: string; count: number }>;
   };
+  // Separate genres & subgenres sections now AND together (Comedy AND Rom-Com)
   assert.equal(aliceShelves.savedFilters.length, 1);
-  assert.ok(aliceShelves.savedFilters[0].count >= 6, `Expected live count >= 6, got ${aliceShelves.savedFilters[0].count}`);
+  assert.ok(aliceShelves.savedFilters[0].count >= 4, `Expected live count >= 4, got ${aliceShelves.savedFilters[0].count}`);
 
   // Rename works for owner
   const renameRes = await app.request(

@@ -162,17 +162,16 @@ export function buildFilterQuery(ast: FilterAST, userId: string): BuiltQuery {
     args.push(...ast.animeSeason.map((s) => `%${s}%`));
   }
 
-  // Genres & Subgenres (with combined OR support when both genres + subgenres like Comedy OR Rom-Com are requested)
-  const hasRomComCombo =
-    ast.genreMode === 'any' &&
-    ast.genres.length > 0 &&
-    ast.subgenres.some((s) => s.toLowerCase() === 'rom-com');
-
-  if (hasRomComCombo) {
-    const gChecks = ast.genres.map(
+  // Genres & Subgenres: separate sections always AND together; match-any/match-all applies within each section.
+  if (ast.genres.length) {
+    const checks = ast.genres.map(
       () => 'EXISTS (SELECT 1 FROM json_each(t.genres_json) je WHERE LOWER(je.value) = LOWER(?))',
     );
-    const sChecks = ast.subgenres.map((s) => {
+    where.push(ast.genreMode === 'all' ? `(${checks.join(' AND ')})` : `(${checks.join(' OR ')})`);
+    args.push(...ast.genres);
+  }
+  if (ast.subgenres.length) {
+    const checks = ast.subgenres.map((s) => {
       if (s.toLowerCase() === 'rom-com') {
         return `(EXISTS (SELECT 1 FROM json_each(t.subgenres_json) je WHERE LOWER(je.value) = 'rom-com')
           OR (EXISTS (SELECT 1 FROM json_each(t.genres_json) je WHERE LOWER(je.value) = 'comedy')
@@ -180,32 +179,9 @@ export function buildFilterQuery(ast: FilterAST, userId: string): BuiltQuery {
       }
       return 'EXISTS (SELECT 1 FROM json_each(t.subgenres_json) je WHERE LOWER(je.value) = LOWER(?))';
     });
-    where.push(`(${[...gChecks, ...sChecks].join(' OR ')})`);
-    args.push(...ast.genres);
+    where.push(ast.subgenreMode === 'all' ? `(${checks.join(' AND ')})` : `(${checks.join(' OR ')})`);
     for (const s of ast.subgenres) {
       if (s.toLowerCase() !== 'rom-com') args.push(s);
-    }
-  } else {
-    if (ast.genres.length) {
-      const checks = ast.genres.map(
-        () => 'EXISTS (SELECT 1 FROM json_each(t.genres_json) je WHERE LOWER(je.value) = LOWER(?))',
-      );
-      where.push(ast.genreMode === 'all' ? `(${checks.join(' AND ')})` : `(${checks.join(' OR ')})`);
-      args.push(...ast.genres);
-    }
-    if (ast.subgenres.length) {
-      const checks = ast.subgenres.map((s) => {
-        if (s.toLowerCase() === 'rom-com') {
-          return `(EXISTS (SELECT 1 FROM json_each(t.subgenres_json) je WHERE LOWER(je.value) = 'rom-com')
-            OR (EXISTS (SELECT 1 FROM json_each(t.genres_json) je WHERE LOWER(je.value) = 'comedy')
-                AND EXISTS (SELECT 1 FROM json_each(t.genres_json) je WHERE LOWER(je.value) = 'romance')))`;
-        }
-        return 'EXISTS (SELECT 1 FROM json_each(t.subgenres_json) je WHERE LOWER(je.value) = LOWER(?))';
-      });
-      where.push(ast.subgenreMode === 'all' ? `(${checks.join(' AND ')})` : `(${checks.join(' OR ')})`);
-      for (const s of ast.subgenres) {
-        if (s.toLowerCase() !== 'rom-com') args.push(s);
-      }
     }
   }
 
