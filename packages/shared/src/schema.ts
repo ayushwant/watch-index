@@ -36,7 +36,9 @@ export const SortKeySchema = z.enum([
   'votes',
   'gem',
   'rt',
+  'metacritic',
   'anilist',
+  'mal',
   'year_desc',
   'year_asc',
   'runtime_asc',
@@ -71,7 +73,7 @@ export const FilterASTSchema = z.object({
   excludeKinds: z.array(MediaKindSchema).default([]),
   categories: z.array(z.string()).default([]),
   excludeCategories: z.array(z.string()).default([]),
-  categoryMode: LogicModeSchema.default('any'),
+  categoryMode: LogicModeSchema.default('all'),
   statuses: z.array(z.string()).default([]),
 
   includeAdult: z.boolean().default(false),
@@ -81,8 +83,15 @@ export const FilterASTSchema = z.object({
   minVotes: z.number().int().min(0).nullable().default(null),
   maxVotes: z.number().int().min(0).nullable().default(null),
   minTmdb: z.number().min(0).max(10).nullable().default(null),
+  maxTmdb: z.number().min(0).max(10).nullable().default(null),
   minAnilist: z.number().min(0).max(100).nullable().default(null),
+  maxAnilist: z.number().min(0).max(100).nullable().default(null),
+  minMal: z.number().min(0).max(10).nullable().default(null),
+  maxMal: z.number().min(0).max(10).nullable().default(null),
   minRt: z.number().min(0).max(100).nullable().default(null),
+  maxRt: z.number().min(0).max(100).nullable().default(null),
+  minMetacritic: z.number().min(0).max(100).nullable().default(null),
+  maxMetacritic: z.number().min(0).max(100).nullable().default(null),
   minGem: z.number().min(0).max(100).nullable().default(null),
   hiddenGemsOnly: z.boolean().default(false),
   hasCriticsScore: z.boolean().default(false),
@@ -96,12 +105,13 @@ export const FilterASTSchema = z.object({
 
   genres: z.array(z.string()).default([]),
   excludeGenres: z.array(z.string()).default([]),
-  genreMode: LogicModeSchema.default('any'),
+  genreMode: LogicModeSchema.default('all'),
   subgenres: z.array(z.string()).default([]),
   excludeSubgenres: z.array(z.string()).default([]),
-  subgenreMode: LogicModeSchema.default('any'),
+  subgenreMode: LogicModeSchema.default('all'),
   tags: z.array(z.string()).default([]),
   excludeTags: z.array(z.string()).default([]),
+  tagMode: LogicModeSchema.default('all'),
   anilistMinRank: z.number().int().min(0).max(100).default(60),
   hideSpoilers: z.boolean().default(true),
   demographics: z.array(z.string()).default([]),
@@ -115,24 +125,33 @@ export const FilterASTSchema = z.object({
 
   people: z.array(z.string()).default([]),
   peopleRole: PeopleRoleSchema.default('any'),
+  peopleMode: LogicModeSchema.default('all'),
   studios: z.array(z.string()).default([]),
+  studioMode: LogicModeSchema.default('all'),
   networks: z.array(z.string()).default([]),
+  networkMode: LogicModeSchema.default('all'),
 
   countries: z.array(z.string()).default([]),
+  countryMode: LogicModeSchema.default('all'),
   languages: z.array(z.string()).default([]),
   excludeLanguages: z.array(z.string()).default([]),
   certifications: z.array(z.string()).default([]),
 
   awards: z.array(z.string()).default([]),
+  awardMode: LogicModeSchema.default('all'),
   winnerOnly: z.boolean().default(false),
   bwOnly: z.boolean().default(false),
   standaloneOnly: z.boolean().default(false),
 
   providers: z.array(z.string()).default([]),
+  providerMatchMode: LogicModeSchema.default('all'),
   providerMode: z.enum(['any', 'flatrate', 'free', 'rent', 'buy']).default('any'),
   country: CountryCodeSchema.default('IN'),
 
   watchStatus: z.enum(['all', 'unwatched', 'watched', 'watching', 'plan', 'dropped', 'favorite']).default('all'),
+
+  crossFilterMode: LogicModeSchema.default('all'),
+  sectionJoins: z.record(z.string(), LogicModeSchema).default({}),
 
   sort: SortKeySchema.default('weighted'),
   page: z.number().int().min(1).default(1),
@@ -263,6 +282,7 @@ export interface FacetBucket {
 export interface SearchResponse {
   meta: {
     totalHits: number;
+    exactMatchCount?: number;
     page: number;
     perPage: number;
     searchMs: number;

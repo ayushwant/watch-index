@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Search, ShieldAlert } from 'lucide-react';
 import type { FacetBucket, FilterAST, MediaKind, PeopleRole } from '@watchindex/shared';
+import { hasAnyOrLogic, useApp } from '../theme';
 
 interface FilterWorkbenchProps {
   filter: FilterAST;
@@ -62,50 +64,74 @@ const LANGUAGES = [
   { code: 'ta', label: 'Tamil' },
 ];
 
+const ORIGIN_COUNTRIES = ['IN', 'US', 'JP', 'KR', 'GB', 'FR', 'DE', 'ES', 'IT', 'HK', 'CA'];
+
 const AWARDS = ['Oscar', 'Cannes', 'BAFTA', 'Venice', 'National Film'];
 
-const FILTER_GROUPS: Record<string, { keywords: string; keys: Array<keyof FilterAST> }> = {
+const FILTER_GROUPS: Record<string, { id: string; keywords: string; keys: Array<keyof FilterAST> }> = {
   'Format & Axis': {
+    id: 'format',
     keywords: 'movie film series miniseries short ova ona anime animation documentary india k-drama arthouse black and white format',
-    keys: ['kinds', 'excludeKinds', 'categories', 'excludeCategories', 'categoryMode', 'statuses'],
+    keys: ['kinds', 'excludeKinds', 'categories', 'excludeCategories', 'statuses'],
   },
-  'Genres & Subgenres': {
-    keywords: `${GENRES.join(' ')} ${SUBGENRES.join(' ')} mood vibe match any all`,
-    keys: ['genres', 'excludeGenres', 'genreMode', 'subgenres', 'excludeSubgenres', 'subgenreMode'],
+  Genres: {
+    id: 'genres',
+    keywords: `${GENRES.join(' ')} genre match and or`,
+    keys: ['genres', 'excludeGenres'],
+  },
+  'Subgenres & Vibes': {
+    id: 'subgenres',
+    keywords: `${SUBGENRES.join(' ')} subgenre mood vibe match and or`,
+    keys: ['subgenres', 'excludeSubgenres'],
   },
   'Scores & Quality': {
-    keywords: 'imdb ratings votes critic rotten tomatoes metacritic hidden gems tmdb anilist score',
-    keys: ['minImdb', 'maxImdb', 'minVotes', 'maxVotes', 'minTmdb', 'minAnilist', 'minRt', 'minGem', 'hasCriticsScore', 'hiddenGemsOnly'],
+    id: 'scores',
+    keywords: 'imdb ratings votes critic rotten tomatoes rt metacritic mc anilist mal myanimelist hidden gems tmdb score',
+    keys: [
+      'minImdb', 'maxImdb', 'minVotes', 'maxVotes',
+      'minTmdb', 'maxTmdb', 'minRt', 'maxRt',
+      'minMetacritic', 'maxMetacritic',
+      'minAnilist', 'maxAnilist', 'minMal', 'maxMal',
+      'minGem', 'hasCriticsScore', 'hiddenGemsOnly',
+    ],
   },
   Availability: {
+    id: 'availability',
     keywords: 'provider streaming netflix prime video jiohotstar hotstar mubi apple tv crunchyroll sonyliv certification cert country region rent buy free',
     keys: ['providers', 'providerMode', 'certifications'],
   },
   'Era & Runtime': {
+    id: 'era',
     keywords: 'year release date duration minutes runtime binge hours anime season decade short long',
     keys: ['minYear', 'maxYear', 'minRuntime', 'maxRuntime', 'maxBingeHours', 'animeSeason'],
   },
   'Language & Origin': {
+    id: 'language',
     keywords: `${LANGUAGES.map((l) => l.label).join(' ')} language origin country`,
     keys: ['languages', 'excludeLanguages', 'countries'],
   },
   'Pacing & Tone Spectrum': {
     keywords: 'fast slow burn kinetic dark light tone mood pacing spectrum',
+    id: 'pacing',
     keys: ['minPacing', 'maxPacing', 'minTone', 'maxTone'],
   },
   'People & Collaborators': {
+    id: 'people',
     keywords: 'director cast crew writer screenwriter actor voice cinematographer composer creator collaborator people',
-    keys: ['people', 'peopleRole'],
+    keys: ['people'],
   },
   'Studios, Tags & Anime': {
+    id: 'tags',
     keywords: 'studio network spoiler blur tags anime rank demographic source material movement',
     keys: ['studios', 'networks', 'tags', 'excludeTags', 'anilistMinRank', 'hideSpoilers', 'sourceMaterials', 'demographics', 'movements'],
   },
   'Awards & Print Flags': {
+    id: 'awards',
     keywords: 'oscars cannes bafta venice award winner black and white standalone franchise',
     keys: ['awards', 'winnerOnly', 'bwOnly', 'standaloneOnly'],
   },
   'My Watch Status': {
+    id: 'watch',
     keywords: 'watched unwatched plan watching dropped favorite status personal',
     keys: ['watchStatus'],
   },
@@ -113,9 +139,7 @@ const FILTER_GROUPS: Record<string, { keywords: string; keys: Array<keyof Filter
 
 function countKeyActive(filter: FilterAST, key: keyof FilterAST): number {
   const val = filter[key];
-  if (key === 'genreMode' || key === 'subgenreMode' || key === 'categoryMode') return 0;
   if (key === 'providerMode') return val === 'any' ? 0 : 1;
-  if (key === 'peopleRole') return 0;
   if (key === 'anilistMinRank') return val !== 60 ? 1 : 0;
   if (key === 'hideSpoilers') return val === false ? 1 : 0;
   if (key === 'watchStatus') return val === 'all' ? 0 : 1;
@@ -192,15 +216,15 @@ const FilterGroup: React.FC<{
       >
         <span className="flex items-center gap-1.5">
           {expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 text-[var(--primary-text)]" />
+            <ChevronDown className="h-4 w-4 text-[var(--primary-text)]" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 text-[var(--on-surface-variant)]" />
+            <ChevronRight className="h-4 w-4 text-[var(--on-surface-variant)]" />
           )}
           <span>{title}</span>
         </span>
         {activeCount > 0 && <span className="filter-count">{activeCount}</span>}
       </button>
-      {expanded && <div className="pb-3 pt-0.5">{children}</div>}
+      {expanded && <div className="pb-3 pt-1">{children}</div>}
     </section>
   );
 };
@@ -211,6 +235,7 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
   onChange,
   onReset,
 }) => {
+  const { filterLogicDefaults } = useApp();
   const [search, setSearch] = useState('');
   const [personInput, setPersonInput] = useState('');
   const [studioInput, setStudioInput] = useState('');
@@ -219,6 +244,7 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
 
   const trimmed = search.trim().toLowerCase();
   const totalActive = countActiveFilters(filter);
+  const usingOr = hasAnyOrLogic(filterLogicDefaults);
   const adultVisible = !trimmed || matchesGroup(trimmed, 'Content safety adult titles', 'adult imdb isadult 18+ mature');
   const anyGroupMatches =
     !trimmed ||
@@ -235,12 +261,12 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
 
   return (
     <WorkbenchContext.Provider value={{ search: trimmed, filter }}>
-      <div className="text-xs">
+      <div className="filter-workbench">
         {/* Searchable Find a filter input */}
-        <div className="relative mb-2">
+        <div className="relative mb-2.5">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--on-surface-variant)]"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--on-surface-variant)]"
           />
           <input
             type="search"
@@ -248,12 +274,12 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
             placeholder="Find a filter…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="wi-input w-full py-2 pl-8 pr-3 text-xs"
+            className="wi-input w-full py-2 pl-9 pr-3 text-[13px]"
           />
         </div>
 
         {/* Active filter count + quick reset */}
-        <div className="mb-2 flex min-h-6 items-center justify-between gap-2 text-[11px] text-[var(--on-surface-variant)]">
+        <div className="mb-2.5 flex min-h-6 items-center justify-between gap-2 text-xs font-medium text-[var(--on-surface-variant)]">
           <span role="status" className="tabular-nums">
             {totalActive > 0
               ? `${totalActive} active ${totalActive === 1 ? 'filter' : 'filters'}`
@@ -263,36 +289,54 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
             <button
               type="button"
               onClick={onReset}
-              className="font-medium text-[var(--primary-text)] hover:underline"
+              className="font-semibold text-[var(--primary-text)] hover:underline"
             >
               Reset filters
             </button>
           )}
         </div>
 
+        {/* Subtle one-line status linking to Settings for AND/OR rules */}
+        <div className="mb-2.5 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2.5 py-1.5 text-xs">
+          <span className="font-medium text-[var(--on-surface-variant)]">
+            Logic:{' '}
+            <strong className={usingOr ? 'text-[#825210]' : 'text-[var(--primary-text)]'}>
+              {usingOr ? 'Custom OR (AND first)' : 'AND everywhere'}
+            </strong>
+          </span>
+          <Link to="/settings" className="shrink-0 font-semibold text-[var(--primary-text)] hover:underline">
+            Settings →
+          </Link>
+        </div>
+
         {/* Collapsible help guide for tri-state chips */}
-        <details className="filter-help mb-2.5 text-[11px] text-[var(--on-surface-variant)]">
-          <summary className="cursor-pointer font-medium text-[var(--on-surface)]">
+        <details className="filter-help mb-2.5 text-xs text-[var(--on-surface-variant)]">
+          <summary className="cursor-pointer font-semibold text-[var(--on-surface)]">
             How filter chips work
           </summary>
-          <p className="mt-1.5">
-            Click once to include, twice to exclude, and a third time to clear.
+          <p className="mt-1.5 leading-relaxed">
+            Click once to include, twice to exclude, and a third time to clear. Change{' '}
+            <strong className="text-[var(--on-surface)]">AND</strong> /{' '}
+            <strong className="text-[var(--on-surface)]">OR</strong> rules anytime in Settings.
           </p>
-          <div className="mt-1.5 flex gap-1.5">
+          <div className="mt-2 flex gap-1.5">
             <span className="chip chip-active">Included</span>
             <span className="chip chip-exclude">Excluded</span>
           </div>
         </details>
 
         {!anyGroupMatches && (
-          <p className="py-3 text-xs text-[var(--on-surface-variant)]">
-            No filter groups match. Try “year”, “director”, or “Netflix”.
+          <p className="py-3 text-sm text-[var(--on-surface-variant)]">
+            No filter groups match. Try “year”, “director”, “metacritic”, or “Netflix”.
           </p>
         )}
 
-        {/* Common filter groups (default open) */}
+        {/* 1. Format & Axis */}
         <FilterGroup title="Format & Axis" defaultOpen>
-          <div className="mb-2 flex flex-wrap gap-1.5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="filter-field-label">Format</span>
+          </div>
+          <div className="mb-3 flex flex-wrap gap-1.5">
             {PRIMARY_KINDS.map((k) => {
               const inc = filter.kinds.includes(k.id);
               const exc = filter.excludeKinds.includes(k.id);
@@ -309,29 +353,13 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
                   className={`chip ${inc ? 'chip-active' : exc ? 'chip-exclude' : ''}`}
                 >
                   <span>{k.label}</span>
-                  {cnt !== undefined && <span className="text-[10px] tabular-nums opacity-70">{cnt.toLocaleString()}</span>}
+                  {cnt !== undefined && <span className="text-[11px] tabular-nums opacity-75">{cnt.toLocaleString()}</span>}
                 </button>
               );
             })}
           </div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Categories</span>
-            <div className="flex gap-1">
-              {(['any', 'all'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => onChange({ categoryMode: mode, page: 1 })}
-                  className={`rounded-[6px] border px-1.5 py-0.5 text-[10px] font-medium ${
-                    filter.categoryMode === mode
-                      ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
-                      : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
-                  }`}
-                >
-                  Match {mode}
-                </button>
-              ))}
-            </div>
+          <div className="mb-1.5">
+            <span className="filter-field-label">Categories</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {CATEGORIES.map((c) => {
@@ -355,27 +383,9 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </div>
         </FilterGroup>
 
-        <FilterGroup title="Genres & Subgenres" defaultOpen>
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Genre match</span>
-            <div className="flex gap-1">
-              {(['any', 'all'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => onChange({ genreMode: mode, page: 1 })}
-                  className={`rounded-[6px] border px-1.5 py-0.5 text-[10px] font-medium ${
-                    filter.genreMode === mode
-                      ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
-                      : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
-                  }`}
-                >
-                  Match {mode}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mb-3 flex flex-wrap gap-1.5">
+        {/* 2. Genres */}
+        <FilterGroup title="Genres" defaultOpen>
+          <div className="flex flex-wrap gap-1.5">
             {GENRES.map((g) => {
               const inc = filter.genres.includes(g);
               const exc = filter.excludeGenres.includes(g);
@@ -395,25 +405,10 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               );
             })}
           </div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Subgenres & vibes</span>
-            <div className="flex gap-1">
-              {(['any', 'all'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => onChange({ subgenreMode: mode, page: 1 })}
-                  className={`rounded-[6px] border px-1.5 py-0.5 text-[10px] font-medium ${
-                    filter.subgenreMode === mode
-                      ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
-                      : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
-                  }`}
-                >
-                  Match {mode}
-                </button>
-              ))}
-            </div>
-          </div>
+        </FilterGroup>
+
+        {/* 3. Subgenres & Vibes */}
+        <FilterGroup title="Subgenres & Vibes" defaultOpen>
           <div className="flex flex-wrap gap-1.5">
             {SUBGENRES.map((s) => {
               const inc = filter.subgenres.includes(s);
@@ -436,10 +431,11 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </div>
         </FilterGroup>
 
+        {/* 4. Scores & Quality */}
         <FilterGroup title="Scores & Quality" defaultOpen>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
-              <span className="text-[11px] text-[var(--on-surface-variant)]">IMDb min</span>
+              <span className="filter-field-label">IMDb min</span>
               <input
                 type="number"
                 min={0}
@@ -448,11 +444,11 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
                 placeholder="e.g. 7.5"
                 value={filter.minImdb ?? ''}
                 onChange={(e) => onChange({ minImdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] text-[var(--on-surface-variant)]">IMDb max</span>
+              <span className="filter-field-label">IMDb max</span>
               <input
                 type="number"
                 min={0}
@@ -461,22 +457,59 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
                 placeholder="10.0"
                 value={filter.maxImdb ?? ''}
                 onChange={(e) => onChange({ maxImdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] text-[var(--on-surface-variant)]">Votes min</span>
+              <span className="filter-field-label">Votes min</span>
               <input
                 type="number"
                 step={1000}
                 placeholder="e.g. 5000"
                 value={filter.minVotes ?? ''}
                 onChange={(e) => onChange({ minVotes: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] text-[var(--on-surface-variant)]">RT % min</span>
+              <span className="filter-field-label">Votes max</span>
+              <input
+                type="number"
+                step={1000}
+                placeholder="Any"
+                value={filter.maxVotes ?? ''}
+                onChange={(e) => onChange({ maxVotes: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">TMDB min</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                placeholder="e.g. 7.0"
+                value={filter.minTmdb ?? ''}
+                onChange={(e) => onChange({ minTmdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">TMDB max</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                placeholder="10.0"
+                value={filter.maxTmdb ?? ''}
+                onChange={(e) => onChange({ maxTmdb: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">RT % min</span>
               <input
                 type="number"
                 min={0}
@@ -484,12 +517,101 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
                 placeholder="e.g. 80"
                 value={filter.minRt ?? ''}
                 onChange={(e) => onChange({ minRt: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">RT % max</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="100"
+                value={filter.maxRt ?? ''}
+                onChange={(e) => onChange({ maxRt: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">Metacritic min</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="e.g. 75"
+                value={filter.minMetacritic ?? ''}
+                onChange={(e) => onChange({ minMetacritic: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">Metacritic max</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="100"
+                value={filter.maxMetacritic ?? ''}
+                onChange={(e) => onChange({ maxMetacritic: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">AniList % min</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="e.g. 80"
+                value={filter.minAnilist ?? ''}
+                onChange={(e) => onChange({ minAnilist: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">AniList % max</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="100"
+                value={filter.maxAnilist ?? ''}
+                onChange={(e) => onChange({ maxAnilist: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">MAL min</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                placeholder="e.g. 8.0"
+                value={filter.minMal ?? ''}
+                onChange={(e) => onChange({ minMal: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="filter-field-label">MAL max</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                placeholder="10.0"
+                value={filter.maxMal ?? ''}
+                onChange={(e) => onChange({ maxMal: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
           </div>
-          <div className="mt-2.5 space-y-1.5">
-            <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--on-surface)]">
+          <p className="mt-2 text-[11px] leading-snug text-[var(--on-surface-variant)]">
+            RT, Metacritic, AniList & MAL currently cover seed titles until OMDb & anime score enrichment run.
+          </p>
+          <div className="mt-2.5 space-y-2">
+            <label className="flex cursor-pointer items-center justify-between text-[13px] font-medium text-[var(--on-surface)]">
               <span>Hidden gems (IMDb ≥ 7.6, ≤ 120k votes)</span>
               <input
                 type="checkbox"
@@ -497,7 +619,7 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
                 onChange={(e) => onChange({ hiddenGemsOnly: e.target.checked, page: 1 })}
               />
             </label>
-            <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--on-surface)]">
+            <label className="flex cursor-pointer items-center justify-between text-[13px] font-medium text-[var(--on-surface)]">
               <span>Has critics score (RT / Metacritic)</span>
               <input
                 type="checkbox"
@@ -508,14 +630,18 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </div>
         </FilterGroup>
 
+        {/* 5. Availability */}
         <FilterGroup title="Availability" defaultOpen>
-          <div className="mb-2 flex flex-wrap gap-1">
+          <div className="mb-2">
+            <span className="filter-field-label">Providers ({filter.country})</span>
+          </div>
+          <div className="mb-2 flex flex-wrap gap-1.5">
             {(['any', 'flatrate', 'free', 'rent', 'buy'] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
                 onClick={() => onChange({ providerMode: mode, page: 1 })}
-                className={`rounded-[6px] border px-2 py-0.5 text-[11px] font-medium capitalize ${
+                className={`rounded-[7px] border px-2.5 py-1 text-xs font-semibold capitalize ${
                   filter.providerMode === mode
                     ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
                     : 'border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-variant)]'
@@ -546,8 +672,8 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               );
             })}
           </div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-[var(--on-surface-variant)]">Cert ({filter.country}):</span>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="filter-field-label">Cert ({filter.country}):</span>
             {certs.map((c) => {
               const active = filter.certifications.includes(c);
               return (
@@ -572,11 +698,11 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </div>
         </FilterGroup>
 
-        {/* Advanced filter groups (collapsed by default, auto-expanded on search) */}
+        {/* 6. Era & Runtime */}
         <FilterGroup title="Era & Runtime">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <label>
-              <span className="text-[11px] text-[var(--on-surface-variant)]">Year from</span>
+              <span className="filter-field-label">Year from</span>
               <input
                 type="number"
                 min={1890}
@@ -584,11 +710,11 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
                 placeholder="1950"
                 value={filter.minYear ?? ''}
                 onChange={(e) => onChange({ minYear: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
             <label>
-              <span className="text-[11px] text-[var(--on-surface-variant)]">Year to</span>
+              <span className="filter-field-label">Year to</span>
               <input
                 type="number"
                 min={1890}
@@ -596,31 +722,31 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
                 placeholder="2026"
                 value={filter.maxYear ?? ''}
                 onChange={(e) => onChange({ maxYear: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
             <label>
-              <span className="text-[11px] text-[var(--on-surface-variant)]">Min (min)</span>
+              <span className="filter-field-label">Min (min)</span>
               <input
                 type="number"
                 placeholder="0"
                 value={filter.minRuntime ?? ''}
                 onChange={(e) => onChange({ minRuntime: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
             <label>
-              <span className="text-[11px] text-[var(--on-surface-variant)]">Max (min)</span>
+              <span className="filter-field-label">Max (min)</span>
               <input
                 type="number"
                 placeholder="100"
                 value={filter.maxRuntime ?? ''}
                 onChange={(e) => onChange({ maxRuntime: e.target.value === '' ? null : Number(e.target.value), page: 1 })}
-                className="wi-input mt-0.5 w-full px-2.5 py-1.5 text-xs tabular-nums"
+                className="wi-input mt-1 w-full px-2.5 py-1.5 tabular-nums"
               />
             </label>
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {[90, 100, 120].map((m) => (
               <button
                 key={m}
@@ -648,8 +774,8 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               </button>
             ))}
           </div>
-          <label className="mt-2.5 block">
-            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+          <label className="mt-3 block">
+            <div className="flex justify-between text-[13px] font-medium text-[var(--on-surface)]">
               <span>Max binge hours (series/anime)</span>
               <span className="tabular-nums">{filter.maxBingeHours ? `≤ ${filter.maxBingeHours}h` : 'Any'}</span>
             </div>
@@ -668,8 +794,12 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </label>
         </FilterGroup>
 
+        {/* 7. Language & Origin */}
         <FilterGroup title="Language & Origin">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="mb-1.5">
+            <span className="filter-field-label">Original language</span>
+          </div>
+          <div className="mb-3 flex flex-wrap gap-1.5">
             {LANGUAGES.map((l) => {
               const inc = filter.languages.includes(l.code);
               const exc = filter.excludeLanguages.includes(l.code);
@@ -689,11 +819,36 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               );
             })}
           </div>
+          <div className="mb-1.5">
+            <span className="filter-field-label">Origin countries</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {ORIGIN_COUNTRIES.map((cc) => {
+              const active = filter.countries.includes(cc);
+              return (
+                <button
+                  key={cc}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onChange({
+                      countries: active ? filter.countries.filter((x) => x !== cc) : [...filter.countries, cc],
+                      page: 1,
+                    })
+                  }
+                  className={`chip ${active ? 'chip-active' : ''}`}
+                >
+                  {cc}
+                </button>
+              );
+            })}
+          </div>
         </FilterGroup>
 
+        {/* 8. Pacing & Tone */}
         <FilterGroup title="Pacing & Tone Spectrum">
           <label className="block">
-            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+            <div className="flex justify-between text-[13px] font-medium text-[var(--on-surface)]">
               <span>Slow burn</span>
               <span className="tabular-nums">Kinetic ≤ {filter.maxPacing ?? 100}</span>
             </div>
@@ -710,8 +865,8 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               className="mt-1 w-full"
             />
           </label>
-          <label className="mt-2.5 block">
-            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+          <label className="mt-3 block">
+            <div className="flex justify-between text-[13px] font-medium text-[var(--on-surface)]">
               <span>Light / warm</span>
               <span className="tabular-nums">Dark / bleak ≤ {filter.maxTone ?? 100}</span>
             </div>
@@ -730,11 +885,12 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </label>
         </FilterGroup>
 
+        {/* 9. People & Collaborators */}
         <FilterGroup title="People & Collaborators">
           <select
             value={filter.peopleRole}
             onChange={(e) => onChange({ peopleRole: e.target.value as PeopleRole, page: 1 })}
-            className="wi-input mb-2 w-full px-2.5 py-1.5 text-xs"
+            className="wi-input mb-2 w-full px-2.5 py-1.5"
           >
             <option value="any">Any role</option>
             <option value="director">Director</option>
@@ -759,9 +915,9 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               value={personInput}
               onChange={(e) => setPersonInput(e.target.value)}
               placeholder="e.g. Wong Kar-wai"
-              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+              className="wi-input flex-1 px-2.5 py-1.5"
             />
-            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs font-semibold">Add</button>
           </form>
           {filter.people.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -779,7 +935,11 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           )}
         </FilterGroup>
 
+        {/* 10. Studios, Tags & Anime */}
         <FilterGroup title="Studios, Tags & Anime">
+          <div className="mb-1.5">
+            <span className="filter-field-label">Studios</span>
+          </div>
           <form
             className="mb-2 flex gap-1.5"
             onSubmit={(e) => {
@@ -792,11 +952,24 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
             <input
               value={studioInput}
               onChange={(e) => setStudioInput(e.target.value)}
-              placeholder="Studio (e.g. A24, Madhouse)"
-              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+              placeholder="e.g. A24, Madhouse"
+              className="wi-input flex-1 px-2.5 py-1.5"
             />
-            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs font-semibold">Add</button>
           </form>
+          {filter.studios.length > 0 && (
+            <div className="mb-2.5 flex flex-wrap gap-1.5">
+              {filter.studios.map((s) => (
+                <button key={s} type="button" onClick={() => onChange({ studios: filter.studios.filter((x) => x !== s), page: 1 })} className="chip chip-active">
+                  {s} ×
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mb-1.5">
+            <span className="filter-field-label">Networks</span>
+          </div>
           <form
             className="mb-2 flex gap-1.5"
             onSubmit={(e) => {
@@ -809,11 +982,24 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
             <input
               value={networkInput}
               onChange={(e) => setNetworkInput(e.target.value)}
-              placeholder="Network (e.g. HBO, tvN)"
-              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+              placeholder="e.g. HBO, tvN"
+              className="wi-input flex-1 px-2.5 py-1.5"
             />
-            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs font-semibold">Add</button>
           </form>
+          {filter.networks.length > 0 && (
+            <div className="mb-2.5 flex flex-wrap gap-1.5">
+              {filter.networks.map((n) => (
+                <button key={n} type="button" onClick={() => onChange({ networks: filter.networks.filter((x) => x !== n), page: 1 })} className="chip chip-active">
+                  {n} ×
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mb-1.5">
+            <span className="filter-field-label">Weighted tags / keywords</span>
+          </div>
           <form
             className="mb-2 flex gap-1.5"
             onSubmit={(e) => {
@@ -826,13 +1012,23 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
             <input
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
-              placeholder="Tag / motif (e.g. Dreams)"
-              className="wi-input flex-1 px-2.5 py-1.5 text-xs"
+              placeholder="e.g. romcom, Dreams"
+              className="wi-input flex-1 px-2.5 py-1.5"
             />
-            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs">Add</button>
+            <button type="submit" className="btn-ghost px-3 py-1.5 text-xs font-semibold">Add</button>
           </form>
+          {filter.tags.length > 0 && (
+            <div className="mb-2.5 flex flex-wrap gap-1.5">
+              {filter.tags.map((t) => (
+                <button key={t} type="button" onClick={() => onChange({ tags: filter.tags.filter((x) => x !== t), page: 1 })} className="chip chip-active">
+                  {t} ×
+                </button>
+              ))}
+            </div>
+          )}
+
           <label className="mb-2 block">
-            <div className="flex justify-between text-[11px] text-[var(--on-surface-variant)]">
+            <div className="flex justify-between text-[13px] font-medium text-[var(--on-surface)]">
               <span>AniList min tag rank</span>
               <span className="tabular-nums">{filter.anilistMinRank}%</span>
             </div>
@@ -846,7 +1042,7 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               className="mt-1 w-full"
             />
           </label>
-          <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--on-surface)]">
+          <label className="flex cursor-pointer items-center justify-between text-[13px] font-medium text-[var(--on-surface)]">
             <span>Blur spoiler tags</span>
             <input
               type="checkbox"
@@ -856,8 +1052,12 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </label>
         </FilterGroup>
 
+        {/* 11. Awards & Print Flags */}
         <FilterGroup title="Awards & Print Flags">
-          <div className="mb-2 flex flex-wrap gap-1.5">
+          <div className="mb-1.5">
+            <span className="filter-field-label">Awards</span>
+          </div>
+          <div className="mb-2.5 flex flex-wrap gap-1.5">
             {AWARDS.map((a) => {
               const active = filter.awards.includes(a);
               return (
@@ -878,7 +1078,7 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
               );
             })}
           </div>
-          <div className="space-y-1.5 text-xs text-[var(--on-surface)]">
+          <div className="space-y-2 text-[13px] font-medium text-[var(--on-surface)]">
             <label className="flex cursor-pointer items-center justify-between">
               <span>Winners only</span>
               <input type="checkbox" checked={filter.winnerOnly} onChange={(e) => onChange({ winnerOnly: e.target.checked, page: 1 })} />
@@ -894,6 +1094,7 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
           </div>
         </FilterGroup>
 
+        {/* 12. My Watch Status */}
         <FilterGroup title="My Watch Status">
           <div className="flex flex-wrap gap-1.5">
             {(['all', 'unwatched', 'plan', 'watching', 'watched', 'dropped', 'favorite'] as const).map((st) => (
@@ -911,10 +1112,10 @@ export const FilterWorkbench: React.FC<FilterWorkbenchProps> = ({
         </FilterGroup>
 
         {adultVisible && (
-          <div className="mt-3 rounded-[10px] border border-[var(--outline-variant)] bg-[var(--surface-container)] p-2.5">
-            <label className="flex cursor-pointer items-start justify-between gap-2 text-xs">
+          <div className="mt-3 rounded-[10px] border border-[var(--outline-variant)] bg-[var(--surface-container)] p-3">
+            <label className="flex cursor-pointer items-start justify-between gap-2 text-[13px]">
               <span className="flex items-start gap-2">
-                <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
                 <span>
                   <span className="block font-semibold text-[var(--on-surface)]">Include IMDb isAdult = 1</span>
                   <span className="block text-[11px] text-[var(--on-surface-variant)]">

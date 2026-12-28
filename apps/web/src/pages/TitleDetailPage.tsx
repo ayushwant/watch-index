@@ -152,14 +152,16 @@ export const TitleDetailPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {[
               { label: 'IMDb', value: detail.imdbRating ? detail.imdbRating.toFixed(1) : '—', sub: `${(detail.imdbVotes / 1000).toFixed(0)}k votes` },
               { label: 'Weighted', value: detail.weightedScore ? detail.weightedScore.toFixed(2) : '—', sub: 'Bayesian' },
               { label: 'TMDB', value: detail.tmdbScore ? detail.tmdbScore.toFixed(1) : '—', sub: '/ 10' },
-              { label: isAnime ? 'AniList' : 'Rotten Tom.', value: isAnime ? (detail.anilistScore ? `${detail.anilistScore}%` : '—') : (detail.rtScore ? `${detail.rtScore}%` : '—'), sub: isAnime ? `${detail.anilistFavourites.toLocaleString()} fav` : 'Critics' },
-              { label: isAnime ? 'MAL' : 'Metacritic', value: isAnime ? (detail.malScore ? detail.malScore.toFixed(2) : '—') : (detail.metacriticScore ? String(detail.metacriticScore) : '—'), sub: isAnime ? '/ 10' : '/ 100' },
               { label: 'Hidden Gem', value: detail.hiddenGemScore ? String(detail.hiddenGemScore) : '—', sub: 'Index / 100' },
+              { label: 'Rotten Tom.', value: detail.rtScore !== null ? `${detail.rtScore}%` : '—', sub: detail.rtScore !== null ? 'Critics' : 'Not enriched yet' },
+              { label: 'Metacritic', value: detail.metacriticScore !== null ? String(detail.metacriticScore) : '—', sub: detail.metacriticScore !== null ? '/ 100' : 'Not enriched yet' },
+              { label: 'AniList', value: detail.anilistScore !== null ? `${detail.anilistScore}%` : '—', sub: detail.anilistScore !== null ? `${detail.anilistFavourites.toLocaleString()} fav` : 'Anime score' },
+              { label: 'MAL', value: detail.malScore !== null ? detail.malScore.toFixed(2) : '—', sub: detail.malScore !== null ? '/ 10' : 'Anime score' },
             ].map((stat) => (
               <div key={stat.label} className="panel p-3">
                 <div className="text-[11px] font-medium text-[var(--on-surface-variant)]">{stat.label}</div>

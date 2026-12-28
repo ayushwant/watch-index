@@ -10,6 +10,7 @@ import { ListsPage } from './pages/ListsPage';
 import { PeoplePage } from './pages/PeoplePage';
 import { FranchisesPage } from './pages/FranchisesPage';
 import { DataHealthPage } from './pages/DataHealthPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 export const App: React.FC = () => (
   <BrowserRouter>
@@ -24,6 +25,7 @@ export const App: React.FC = () => (
           <Route path="/people" element={<PeoplePage />} />
           <Route path="/franchises" element={<FranchisesPage />} />
           <Route path="/health" element={<DataHealthPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<DiscoverPage />} />
         </Routes>
       </Layout>

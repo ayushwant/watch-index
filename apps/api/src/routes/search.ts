@@ -25,23 +25,29 @@ searchRoutes.post('/search', async (c) => {
 
   const built = buildFilterQuery(ast, user.userId);
 
-  const [countRes, rowsRes, facetsRes] = await db.batch(
-    [
-      {
-        sql: `SELECT COUNT(*) AS total FROM titles t ${built.whereSql}`,
-        args: built.args,
-      },
-      {
-        sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
-        args: [...built.args, built.limit, built.offset],
-      },
-      {
-        sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
-        args: [ast.includeAdult ? 1 : 0],
-      },
-    ],
-    'read',
-  );
+  const queries = [
+    {
+      sql: `SELECT COUNT(*) AS total FROM titles t ${built.whereSql}`,
+      args: built.args,
+    },
+    {
+      sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
+      args: [...built.args, ...built.orderArgs, built.limit, built.offset],
+    },
+    {
+      sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
+      args: [ast.includeAdult ? 1 : 0],
+    },
+  ];
+  if (built.hasOrLogic) {
+    queries.push({
+      sql: `SELECT COUNT(*) AS exact FROM titles t ${built.exactWhereSql}`,
+      args: built.exactArgs,
+    });
+  }
+
+  const batchRes = await db.batch(queries, 'read');
+  const [countRes, rowsRes, facetsRes, exactRes] = batchRes;
 
   const hits = await hydrateTitleSummaries(
     db,
@@ -58,9 +64,13 @@ searchRoutes.post('/search', async (c) => {
     facets[key] = list;
   }
 
+  const totalHits = Number(countRes.rows[0]?.total ?? 0);
+  const exactMatchCount = exactRes ? Number(exactRes.rows[0]?.exact ?? totalHits) : undefined;
+
   const response: SearchResponse = {
     meta: {
-      totalHits: Number(countRes.rows[0]?.total ?? 0),
+      totalHits,
+      ...(exactMatchCount !== undefined ? { exactMatchCount } : {}),
       page: ast.page,
       perPage: ast.perPage,
       searchMs: Math.max(1, Date.now() - started),

@@ -14,19 +14,81 @@ test('buildFilterQuery parameterizes DSL safely against SQL injection', () => {
   assert.ok(built.whereSql.includes('t.is_adult = 0'), 'isAdult=1 must be hidden by default');
 });
 
-test('buildFilterQuery always ANDs separate genre and subgenre sections', () => {
+test('buildFilterQuery always ANDs separate genre and subgenre sections by default', () => {
   const ast = {
     ...parseDsl('kind:movie imdb>=7.5'),
     genres: ['Romance'],
     subgenres: ['Rom-Com'],
-    genreMode: 'any' as const,
   };
   const built = buildFilterQuery(ast, 'u_maya');
+  assert.equal(ast.genreMode, 'all');
+  assert.equal(built.hasOrLogic, false);
   assert.match(
     built.whereSql,
     /EXISTS \(SELECT 1 FROM json_each\(t\.genres_json\)[\s\S]*\)\s+AND\s+\(\(EXISTS \(SELECT 1 FROM json_each\(t\.subgenres_json\)/,
-    'Genres and Subgenres sections must be combined with AND even when genreMode is any',
+    'Genres and Subgenres sections must default to AND',
   );
+});
+
+test('buildFilterQuery supports user-selected OR across sections and within filters with Venn AND-first ranking', async () => {
+  const db = createClient({ url: ':memory:' });
+  await runSchemaAndSeed(db);
+  const app = createApp({ db });
+  const base = 'https://watchindex-api.example.workers.dev/api/v1';
+  const headers = { 'content-type': 'application/json', 'x-guest-profile-id': 'venn_qa_user' };
+  const env = { PUBLIC_SHARED_MODE: 'true' };
+
+  // 1. Genres = Romance OR Subgenres = Rom-Com -> exact AND matches must come FIRST
+  const orRes = (await (
+    await app.request(
+      `${base}/search`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          filter: {
+            kinds: ['movie'],
+            genres: ['Romance'],
+            subgenres: ['Rom-Com'],
+            sectionJoins: { subgenres: 'any' },
+            perPage: 50,
+          },
+        }),
+      },
+      env,
+    )
+  ).json()) as SearchResponse;
+
+  assert.ok(orRes.meta.exactMatchCount !== undefined, 'OR query must return exactMatchCount');
+  assert.ok(orRes.meta.totalHits >= orRes.meta.exactMatchCount, 'Union must be >= intersection');
+  const exactCount = orRes.meta.exactMatchCount!;
+  if (exactCount > 0 && exactCount < orRes.hits.length) {
+    // First exactCount hits must all satisfy BOTH Romance and Rom-Com
+    for (let i = 0; i < exactCount; i++) {
+      const h = orRes.hits[i];
+      const hasRom = h.genres.includes('Romance');
+      const hasRomCom = h.subgenres.includes('Rom-Com') || (h.genres.includes('Comedy') && h.genres.includes('Romance'));
+      assert.ok(hasRom && hasRomCom, `Hit #${i} (${h.title}) should be an exact AND match`);
+    }
+    // Hits after exactCount must satisfy only one side
+    const tail = orRes.hits[exactCount];
+    const tailBoth =
+      tail.genres.includes('Romance') &&
+      (tail.subgenres.includes('Rom-Com') || (tail.genres.includes('Comedy') && tail.genres.includes('Romance')));
+    assert.ok(!tailBoth, `Tail hit (${tail.title}) should be a partial OR match`);
+  }
+
+  // 2. Metacritic, RT, AniList, and MAL score bounds compile cleanly
+  const scoreBuilt = buildFilterQuery(
+    parseDsl('rt>=80 mc>=75 anilist>=80 mal>=8.0'),
+    'u_test',
+  );
+  assert.ok(scoreBuilt.whereSql.includes('t.rt_score >= ?'));
+  assert.ok(scoreBuilt.whereSql.includes('t.metacritic_score >= ?'));
+  assert.ok(scoreBuilt.whereSql.includes('t.anilist_score >= ?'));
+  assert.ok(scoreBuilt.whereSql.includes('t.mal_score >= ?'));
+
+  db.close();
 });
 
 test('strict two-user isolation blocks cross-user reads/writes on lists, shelves, watch state, and theme prefs', async () => {
@@ -153,7 +215,7 @@ test('non-local auth enforces Access unless PUBLIC_SHARED_MODE is true, and bloc
 
   const adRes = await app.request(
     'https://watchindex-api.example.workers.dev/api/v1/search',
-    { method: 'POST', headers: { 'content-type': 'application/json', 'x-guest-profile-id': 'friend_alpha_01' }, body: JSON.stringify({ dsl: 'adult:true', filter: { perPage: 100 } }) },
+    { method: 'POST', headers: { 'content-type': 'application/json', 'x-guest-profile-id': 'friend_alpha_01' }, body: JSON.stringify({ dsl: 'adult:true Adult Filter', filter: { perPage: 100 } }) },
     { PUBLIC_SHARED_MODE: 'true' },
   );
   const adData = (await adRes.json()) as SearchResponse;
