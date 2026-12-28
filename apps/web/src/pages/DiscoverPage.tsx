@@ -46,9 +46,9 @@ export const DiscoverPage: React.FC = () => {
     try {
       const [topRes, tightRes, animeRes, gemRes, shelfRes] = await Promise.all([
         api.search({ filter: { country, sort: 'weighted', perPage: 6 } }),
-        api.search({ dsl: 'kind:movie max:100', filter: { country, sort: 'imdb', perPage: 10 } }),
-        api.search({ dsl: 'kind:anime', filter: { country, sort: 'imdb', perPage: 10 } }),
-        api.search({ dsl: 'gem:true', filter: { country, sort: 'gem', perPage: 10 } }),
+        api.search({ dsl: 'kind:movie max:100', filter: { country, sort: 'weighted', perPage: 10 } }),
+        api.search({ dsl: 'kind:anime', filter: { country, sort: 'weighted', perPage: 10 } }),
+        api.search({ dsl: 'gem:true votes>=10000', filter: { country, sort: 'weighted', perPage: 10 } }),
         api.getSavedFilters(),
       ]);
       setTotalIndexed(topRes.meta.totalHits);
@@ -374,7 +374,7 @@ export const DiscoverPage: React.FC = () => {
             <Sparkles className="h-4 w-4 text-[var(--primary-text)]" />
             <h2 className="font-display text-2xl text-[var(--on-surface)]">High-Signal Hidden Gems</h2>
           </div>
-          <Link to="/explore?q=gem:true" className="shrink-0 text-xs font-semibold text-[var(--primary-text)] hover:underline">
+          <Link to="/explore?q=gem:true%20votes%3E%3D10000" className="shrink-0 text-xs font-semibold text-[var(--primary-text)] hover:underline">
             Explore gems →
           </Link>
         </div>
