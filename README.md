@@ -81,7 +81,7 @@ python3 -m unittest services/etl/test_etl.py
    - Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → Connect `ayushwant/watch-index`.
    - Build command: `npm run build -w @watchindex/shared && npm run build -w @watchindex/web`
    - Output directory: `apps/web/dist`
-   - Attach the Worker on route `/api/*` (or Pages Function proxy / Custom Domain route) so frontend and `/api/v1/*` share one origin.
+   - Leave the Pages root directory at the repository root so it picks up `functions/api/[[path]].ts`. The function proxies `/api/*` to the Worker. Set `API_UPSTREAM` in the Pages environment when using a different Worker URL.
 3. **Optional invite-only mode with Cloudflare Zero Trust Access (Free ≤ 50 Users):**
    - Cloudflare Dashboard → **Zero Trust** → **Access** → **Applications** → **Add a self-hosted application** pointing to your Pages hostname.
    - Add an **Allow** policy with Email OTP for the household email addresses you invite (Step `1.6`).
