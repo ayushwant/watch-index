@@ -13,6 +13,10 @@ searchRoutes.post('/search', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
   const rawDsl = typeof body.dsl === 'string' ? body.dsl : null;
+  const includeFacets = body.includeFacets !== false;
+  const rawFacetKeys = Array.isArray(body.facetKeys)
+    ? body.facetKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0).map((k) => k.trim())
+    : null;
   const rawFilter = typeof body.filter === 'object' && body.filter !== null ? (body.filter as Record<string, unknown>) : {};
   const baseAst = FilterASTSchema.safeParse({
     ...rawFilter,
@@ -25,7 +29,7 @@ searchRoutes.post('/search', async (c) => {
 
   const built = buildFilterQuery(ast, user.userId);
 
-  const queries = [
+  const queries: Array<{ sql: string; args: typeof built.args }> = [
     {
       sql: `SELECT COUNT(*) AS total FROM titles t ${built.whereSql}`,
       args: built.args,
@@ -34,12 +38,26 @@ searchRoutes.post('/search', async (c) => {
       sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
       args: [...built.args, ...built.orderArgs, built.limit, built.offset],
     },
-    {
-      sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
-      args: [ast.includeAdult ? 1 : 0],
-    },
   ];
+  let facetIdx = -1;
+  if (includeFacets) {
+    facetIdx = queries.length;
+    if (rawFacetKeys && rawFacetKeys.length > 0) {
+      const ph = rawFacetKeys.map(() => '?').join(', ');
+      queries.push({
+        sql: `SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? AND facet_key IN (${ph}) ORDER BY total DESC, value ASC`,
+        args: [ast.includeAdult ? 1 : 0, ...rawFacetKeys],
+      });
+    } else {
+      queries.push({
+        sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
+        args: [ast.includeAdult ? 1 : 0],
+      });
+    }
+  }
+  let exactIdx = -1;
   if (built.hasOrLogic) {
+    exactIdx = queries.length;
     queries.push({
       sql: `SELECT COUNT(*) AS exact FROM titles t ${built.exactWhereSql}`,
       args: built.exactArgs,
@@ -47,7 +65,10 @@ searchRoutes.post('/search', async (c) => {
   }
 
   const batchRes = await db.batch(queries, 'read');
-  const [countRes, rowsRes, facetsRes, exactRes] = batchRes;
+  const countRes = batchRes[0];
+  const rowsRes = batchRes[1];
+  const facetsRes = facetIdx >= 0 ? batchRes[facetIdx] : null;
+  const exactRes = exactIdx >= 0 ? batchRes[exactIdx] : null;
 
   const hits = await hydrateTitleSummaries(
     db,
@@ -57,11 +78,13 @@ searchRoutes.post('/search', async (c) => {
   );
 
   const facets: Record<string, FacetBucket[]> = {};
-  for (const row of facetsRes.rows) {
-    const key = String(row.facet_key);
-    const list = facets[key] ?? [];
-    list.push({ value: String(row.value), count: Number(row.total) });
-    facets[key] = list;
+  if (facetsRes) {
+    for (const row of facetsRes.rows) {
+      const key = String(row.facet_key);
+      const list = facets[key] ?? [];
+      list.push({ value: String(row.value), count: Number(row.total) });
+      facets[key] = list;
+    }
   }
 
   const totalHits = Number(countRes.rows[0]?.total ?? 0);

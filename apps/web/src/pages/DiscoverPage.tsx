@@ -32,35 +32,52 @@ export const DiscoverPage: React.FC = () => {
   const [managingShelves, setManagingShelves] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [renamingShelf, setRenamingShelf] = useState<SavedShelf | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const loadShelves = async () => {
     try {
       const shelfRes = await api.getSavedFilters();
       setShelves(shelfRes.savedFilters);
     } catch {
-      // ignore if offline
+      // ignore transient error on background shelf refresh
     }
   };
 
   const load = async () => {
-    try {
-      const [topRes, tightRes, animeRes, gemRes, shelfRes] = await Promise.all([
-        api.search({ filter: { country, sort: 'weighted', perPage: 6 } }),
-        api.search({ dsl: 'kind:movie max:100', filter: { country, sort: 'weighted', perPage: 10 } }),
-        api.search({ dsl: 'kind:anime', filter: { country, sort: 'weighted', perPage: 10 } }),
-        api.search({ dsl: 'gem:true votes>=10000', filter: { country, sort: 'weighted', perPage: 10 } }),
-        api.getSavedFilters(),
-      ]);
-      setTotalIndexed(topRes.meta.totalHits);
-      const heroPick = topRes.hits.find((h) => h.uid === 1001) ?? topRes.hits[0] ?? null;
+    setLoading(true);
+    setLoadError(null);
+    const [topRes, tightRes, animeRes, gemRes, shelfRes] = await Promise.allSettled([
+      api.search({ filter: { country, sort: 'weighted', perPage: 6 }, includeFacets: false }),
+      api.search({ dsl: 'kind:movie max:100', filter: { country, sort: 'weighted', perPage: 10 }, includeFacets: false }),
+      api.search({ dsl: 'kind:anime', filter: { country, sort: 'weighted', perPage: 10 }, includeFacets: false }),
+      api.search({ dsl: 'gem:true votes>=10000', filter: { country, sort: 'weighted', perPage: 10 }, includeFacets: false }),
+      api.getSavedFilters(),
+    ]);
+
+    let failedCount = 0;
+    if (topRes.status === 'fulfilled') {
+      setTotalIndexed(topRes.value.meta.totalHits);
+      const heroPick = topRes.value.hits.find((h) => h.uid === 1001) ?? topRes.value.hits[0] ?? null;
       setFeatured(heroPick);
-      setTightFeatures(tightRes.hits);
-      setAnimeRail(animeRes.hits);
-      setGemsRail(gemRes.hits);
-      setShelves(shelfRes.savedFilters);
-    } catch {
-      // handled silently
+    } else failedCount++;
+    if (tightRes.status === 'fulfilled') setTightFeatures(tightRes.value.hits);
+    else failedCount++;
+    if (animeRes.status === 'fulfilled') setAnimeRail(animeRes.value.hits);
+    else failedCount++;
+    if (gemRes.status === 'fulfilled') setGemsRail(gemRes.value.hits);
+    else failedCount++;
+    if (shelfRes.status === 'fulfilled') setShelves(shelfRes.value.savedFilters);
+    else failedCount++;
+
+    if (failedCount > 0) {
+      setLoadError(
+        failedCount === 5
+          ? 'Could not reach the catalog API. Please check your connection and try again.'
+          : 'Some homepage sections could not load. Click retry to refresh them.',
+      );
     }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -108,6 +125,18 @@ export const DiscoverPage: React.FC = () => {
 
   return (
     <div className="space-y-9">
+      {loadError && !loading && (
+        <div
+          role="alert"
+          className="panel flex flex-wrap items-center justify-between gap-3 border-[var(--error-border)] bg-[var(--error-soft)] px-4 py-3 text-xs text-[var(--error)]"
+        >
+          <span className="font-medium">{loadError}</span>
+          <button type="button" onClick={() => void load()} className="btn-ghost px-3 py-1.5 text-xs font-semibold text-[var(--on-surface)]">
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* 7:5 Catalog Hero */}
       <section className="grid grid-cols-1 gap-6 border-b border-[var(--outline-variant)] pb-8 lg:grid-cols-12">
         <div className="surface-backing flex flex-col justify-between lg:col-span-7">

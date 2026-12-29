@@ -10,16 +10,12 @@ import type {
   WatchStatus,
 } from '@watchindex/shared';
 
-const PROD_DEFAULT_API = 'https://watchindex-api.watchindex-api.workers.dev/api/v1';
-const isBrowserLocal =
-  typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 const rawApiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
-const API_BASE = rawApiBase
-  ? rawApiBase.replace(/\/$/, '')
-  : isBrowserLocal
-    ? '/api/v1'
-    : PROD_DEFAULT_API;
+// Uses same-origin /api/v1 in both local dev (Vite proxy) and production (Cloudflare Pages Functions proxy)
+// to avoid CORS preflights and *.workers.dev ISP blocks.
+const API_BASE = rawApiBase ? rawApiBase.replace(/\/$/, '') : '/api/v1';
+const REQUEST_TIMEOUT_MS = 15000;
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
 
 function getOrCreateGuestProfileId(): string | null {
   try {
@@ -34,7 +30,27 @@ function getOrCreateGuestProfileId(): string | null {
   }
 }
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+function mergeAbortSignals(external?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(new Error('Request timed out')), REQUEST_TIMEOUT_MS);
+  const onExternalAbort = () => controller.abort(external?.reason);
+  if (external) {
+    if (external.aborted) {
+      controller.abort(external.reason);
+    } else {
+      external.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      globalThis.clearTimeout(timer);
+      external?.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit, opts?: { retry?: boolean }): Promise<T> {
   const headers = new Headers(init?.headers ?? {});
   if (init?.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -46,12 +62,38 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     const guestId = getOrCreateGuestProfileId();
     if (guestId) headers.set('X-Guest-Profile-Id', guestId);
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as { error?: string }).error || `Request failed (${res.status})`);
+
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const canRetry = opts?.retry ?? (method === 'GET' || method === 'HEAD');
+  const maxAttempts = canRetry ? 2 : 1;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const { signal, cleanup } = mergeAbortSignals(init?.signal ?? undefined);
+    try {
+      const res = await fetch(`${API_BASE}${path}`, { ...init, headers, signal });
+      if (!res.ok) {
+        if (attempt < maxAttempts && RETRYABLE_STATUSES.has(res.status) && !init?.signal?.aborted) {
+          await new Promise((r) => globalThis.setTimeout(r, 350));
+          continue;
+        }
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body as { error?: string }).error || `Request failed (${res.status})`);
+      }
+      return (await res.json()) as T;
+    } catch (err) {
+      const isCallerAbort = Boolean(init?.signal?.aborted);
+      if (isCallerAbort) throw err;
+      const isTransient = err instanceof TypeError || (err instanceof DOMException && err.name === 'AbortError');
+      if (attempt < maxAttempts && isTransient) {
+        await new Promise((r) => globalThis.setTimeout(r, 350));
+        continue;
+      }
+      throw err;
+    } finally {
+      cleanup();
+    }
   }
-  return res.json() as Promise<T>;
+  throw new Error('Request failed');
 }
 
 export interface MeResponse {
@@ -140,10 +182,21 @@ export const api = {
     themePrefs?: Partial<ThemePrefs>;
   }) => apiFetch<{ profile: UserProfile }>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
 
-  search: (payload: { filter?: Partial<FilterAST>; dsl?: string }) =>
-    apiFetch<SearchResponse>('/search', { method: 'POST', body: JSON.stringify(payload) }),
+  search: (
+    payload: { filter?: Partial<FilterAST>; dsl?: string; includeFacets?: boolean; facetKeys?: string[] },
+    options?: { signal?: AbortSignal },
+  ) =>
+    apiFetch<SearchResponse>(
+      '/search',
+      { method: 'POST', body: JSON.stringify(payload), signal: options?.signal },
+      { retry: true },
+    ),
   random: (filter: Partial<FilterAST>) =>
-    apiFetch<{ hit: TitleSummary | null }>('/random', { method: 'POST', body: JSON.stringify({ filter }) }),
+    apiFetch<{ hit: TitleSummary | null }>(
+      '/random',
+      { method: 'POST', body: JSON.stringify({ filter }) },
+      { retry: true },
+    ),
   suggest: (field: string, q: string) =>
     apiFetch<{ suggestions: Array<{ value: string; count: number }> }>(
       `/facets/${encodeURIComponent(field)}/suggest?q=${encodeURIComponent(q)}`,

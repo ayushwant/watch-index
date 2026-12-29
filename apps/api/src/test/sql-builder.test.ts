@@ -88,6 +88,25 @@ test('buildFilterQuery supports user-selected OR across sections and within filt
   assert.ok(scoreBuilt.whereSql.includes('t.anilist_score >= ?'));
   assert.ok(scoreBuilt.whereSql.includes('t.mal_score >= ?'));
 
+  // 3. Slim search payloads: includeFacets=false & facetKeys=['kind']
+  const noFacetRes = (await (
+    await app.request(
+      `${base}/search`,
+      { method: 'POST', headers, body: JSON.stringify({ filter: { perPage: 2 }, includeFacets: false }) },
+      env,
+    )
+  ).json()) as SearchResponse;
+  assert.deepEqual(noFacetRes.facets, {});
+
+  const kindFacetRes = (await (
+    await app.request(
+      `${base}/search`,
+      { method: 'POST', headers, body: JSON.stringify({ filter: { perPage: 2 }, facetKeys: ['kind'] }) },
+      env,
+    )
+  ).json()) as SearchResponse;
+  assert.deepEqual(Object.keys(kindFacetRes.facets), ['kind']);
+
   db.close();
 });
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   BookmarkPlus,
@@ -85,7 +85,9 @@ export const ExplorerPage: React.FC = () => {
     snapshotVersion: '',
   });
   const [loading, setLoading] = useState(true);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const searchAbortRef = useRef<AbortController | null>(null);
 
   // Hydrate exact saved FilterAST when arriving via /explore?shelf=<id>
   useEffect(() => {
@@ -147,30 +149,42 @@ export const ExplorerPage: React.FC = () => {
     [filter, setSearchParams],
   );
 
-  const executeSearch = useCallback(
-    async (activeFilter: FilterAST) => {
-      setLoading(true);
-      try {
-        const res = await api.search({ filter: activeFilter });
-        setHits(res.hits);
-        setFacets(res.facets);
-        setMeta({
-          totalHits: res.meta.totalHits,
-          exactMatchCount: res.meta.exactMatchCount,
-          searchMs: res.meta.searchMs,
-          snapshotVersion: res.meta.snapshotVersion,
-        });
-      } catch {
-        notify('Search request failed. Please try again.');
-      } finally {
+  const executeSearch = useCallback(async (activeFilter: FilterAST) => {
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    setLoading(true);
+    setSearchError(null);
+    try {
+      const res = await api.search(
+        { filter: activeFilter, facetKeys: ['kind'] },
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
+      setHits(res.hits);
+      setFacets(res.facets);
+      setMeta({
+        totalHits: res.meta.totalHits,
+        exactMatchCount: res.meta.exactMatchCount,
+        searchMs: res.meta.searchMs,
+        snapshotVersion: res.meta.snapshotVersion,
+      });
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const msg = err instanceof Error ? err.message : 'Search request failed.';
+      setSearchError(msg);
+    } finally {
+      if (!controller.signal.aborted) {
         setLoading(false);
       }
-    },
-    [notify],
-  );
+    }
+  }, []);
 
   useEffect(() => {
     void executeSearch(filter);
+    return () => {
+      searchAbortRef.current?.abort();
+    };
   }, [filter, executeSearch]);
 
   const handleDslSubmit = (e: React.FormEvent) => {
@@ -445,7 +459,24 @@ export const ExplorerPage: React.FC = () => {
             </div>
           </div>
 
-          {!loading && hits.length === 0 && (
+          {!loading && searchError && (
+            <div
+              role="alert"
+              className="panel border-[var(--error-border)] bg-[var(--error-soft)] p-6 text-center"
+            >
+              <p className="font-display text-xl text-[var(--error)]">Could not load search results</p>
+              <p className="mt-1.5 text-xs text-[var(--on-surface-variant)]">{searchError}</p>
+              <button
+                type="button"
+                onClick={() => void executeSearch(filter)}
+                className="btn-primary mt-4 px-4 py-2 text-xs"
+              >
+                Retry search
+              </button>
+            </div>
+          )}
+
+          {!loading && !searchError && hits.length === 0 && (
             <div className="panel p-10 text-center">
               <p className="font-display text-2xl text-[var(--on-surface)]">No titles match these filters.</p>
               <p className="mt-2 text-xs text-[var(--on-surface-variant)]">
