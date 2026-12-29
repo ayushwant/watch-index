@@ -1,10 +1,19 @@
 import { Hono } from 'hono';
-import { FilterASTSchema, parseDsl, type FacetBucket, type SearchResponse } from '@watchindex/shared';
+import { FilterASTSchema, parseDsl, type FacetBucket, type SearchResponse, type TitleCardSummary } from '@watchindex/shared';
 import type { AppVariables, Env } from '../env.js';
 import { buildFilterQuery } from '../sql-builder.js';
 import { hydrateTitleSummaries } from '../hydration.js';
 
 export const searchRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+
+const CARD_COLUMNS = `t.uid, t.kind, t.category_tags_json, t.is_adult, t.title, t.original_title,
+  t.release_year, t.runtime_min, t.episode_count, t.total_binge_min, t.imdb_rating, t.imdb_votes,
+  t.hidden_gem_score, t.original_language, t.genres_json, t.is_bw, t.poster_path,
+  t.backdrop_path, t.anilist_cover_url`;
+const SUMMARY_COLUMNS = `${CARD_COLUMNS}, t.imdb_id, t.tmdb_id, t.anilist_id, t.mal_id, t.status,
+  t.release_date, t.end_year, t.season_count, t.tmdb_score, t.anilist_score, t.anilist_favourites,
+  t.mal_score, t.rt_score, t.metacritic_score, t.weighted_score, t.pacing_score, t.tone_score,
+  t.origin_countries_json, t.subgenres_json, t.collection_id, t.collection_name`;
 
 searchRoutes.post('/search', async (c) => {
   const started = Date.now();
@@ -28,16 +37,52 @@ searchRoutes.post('/search', async (c) => {
   const ast = rawDsl !== null ? parseDsl(rawDsl, baseAst.data) : baseAst.data;
 
   const built = buildFilterQuery(ast, user.userId);
+  const cardsOnly = body.view === 'cards';
+  const hitQuery = {
+    sql: `SELECT ${cardsOnly ? CARD_COLUMNS : SUMMARY_COLUMNS} FROM titles t ${built.whereSql}
+          ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
+    args: [...built.args, ...built.orderArgs, built.limit, built.offset],
+  };
+
+  if (cardsOnly) {
+    const { rows } = await db.execute(hitQuery);
+    const hits = await hydrateTitleSummaries(db, rows as unknown as Array<Record<string, unknown>>, ast.country, user.userId, { cardsOnly: true });
+    return c.json({
+      hits: hits.map((hit): TitleCardSummary => ({
+        uid: hit.uid,
+        kind: hit.kind,
+        categoryTags: hit.categoryTags,
+        isAdult: hit.isAdult,
+        title: hit.title,
+        originalTitle: hit.originalTitle,
+        releaseYear: hit.releaseYear,
+        runtimeMin: hit.runtimeMin,
+        episodeCount: hit.episodeCount,
+        totalBingeMin: hit.totalBingeMin,
+        imdbRating: hit.imdbRating,
+        imdbVotes: hit.imdbVotes,
+        hiddenGemScore: hit.hiddenGemScore,
+        originalLanguage: hit.originalLanguage,
+        cert: hit.cert,
+        genres: hit.genres,
+        leadCredits: hit.leadCredits,
+        studios: hit.studios,
+        providers: hit.providers,
+        isBw: hit.isBw,
+        posterPath: hit.posterPath,
+        backdropPath: hit.backdropPath,
+        anilistCoverUrl: hit.anilistCoverUrl,
+        me: { status: hit.me.status },
+      })),
+    });
+  }
 
   const queries: Array<{ sql: string; args: typeof built.args }> = [
     {
       sql: `SELECT COUNT(*) AS total FROM titles t ${built.whereSql}`,
       args: built.args,
     },
-    {
-      sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
-      args: [...built.args, ...built.orderArgs, built.limit, built.offset],
-    },
+    hitQuery,
   ];
   let facetIdx = -1;
   if (includeFacets) {

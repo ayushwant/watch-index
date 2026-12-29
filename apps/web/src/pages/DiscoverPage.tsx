@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Bookmark, Dice5, Play, Scale, Search, Sparkles } from 'lucide-react';
-import { formatRuntimeLabel, type TitleSummary } from '@watchindex/shared';
+import { formatRuntimeLabel, type TitleCardSummary, type TitleSummary } from '@watchindex/shared';
 import { api, type SavedShelf } from '../lib/api';
 import { useApp } from '../theme';
 import { PosterArt } from '../components/PosterArt';
@@ -23,9 +23,9 @@ export const DiscoverPage: React.FC = () => {
 
   const [queryInput, setQueryInput] = useState('');
   const [featured, setFeatured] = useState<TitleSummary | null>(null);
-  const [tightFeatures, setTightFeatures] = useState<TitleSummary[]>([]);
-  const [animeRail, setAnimeRail] = useState<TitleSummary[]>([]);
-  const [gemsRail, setGemsRail] = useState<TitleSummary[]>([]);
+  const [tightFeatures, setTightFeatures] = useState<TitleCardSummary[]>([]);
+  const [animeRail, setAnimeRail] = useState<TitleCardSummary[]>([]);
+  const [gemsRail, setGemsRail] = useState<TitleCardSummary[]>([]);
   const [compareTitles, setCompareTitles] = useState<TitleSummary[]>([]);
   const [shelves, setShelves] = useState<SavedShelf[]>([]);
   const [totalIndexed, setTotalIndexed] = useState(0);
@@ -33,7 +33,8 @@ export const DiscoverPage: React.FC = () => {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [renamingShelf, setRenamingShelf] = useState<SavedShelf | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const loadController = useRef<AbortController | null>(null);
+  const loadedCountry = useRef(country);
 
   const loadShelves = async () => {
     try {
@@ -44,54 +45,56 @@ export const DiscoverPage: React.FC = () => {
     }
   };
 
-  const load = async () => {
-    setLoading(true);
-    setLoadError(null);
-    const [topRes, tightRes, animeRes, gemRes, shelfRes] = await Promise.allSettled([
-      api.search({ filter: { country, sort: 'weighted', perPage: 6 }, includeFacets: false }),
-      api.search({ dsl: 'kind:movie max:100', filter: { country, sort: 'weighted', perPage: 10 }, includeFacets: false }),
-      api.search({ dsl: 'kind:anime', filter: { country, sort: 'weighted', perPage: 10 }, includeFacets: false }),
-      api.search({ dsl: 'gem:true votes>=10000', filter: { country, sort: 'weighted', perPage: 10 }, includeFacets: false }),
-      api.getSavedFilters(),
-    ]);
-
-    let failedCount = 0;
-    if (topRes.status === 'fulfilled') {
-      setTotalIndexed(topRes.value.meta.totalHits);
-      const heroPick = topRes.value.hits.find((h) => h.uid === 1001) ?? topRes.value.hits[0] ?? null;
-      setFeatured(heroPick);
-    } else failedCount++;
-    if (tightRes.status === 'fulfilled') setTightFeatures(tightRes.value.hits);
-    else failedCount++;
-    if (animeRes.status === 'fulfilled') setAnimeRail(animeRes.value.hits);
-    else failedCount++;
-    if (gemRes.status === 'fulfilled') setGemsRail(gemRes.value.hits);
-    else failedCount++;
-    if (shelfRes.status === 'fulfilled') setShelves(shelfRes.value.savedFilters);
-    else failedCount++;
-
-    if (failedCount > 0) {
-      setLoadError(
-        failedCount === 5
-          ? 'Could not reach the catalog API. Please check your connection and try again.'
-          : 'Some homepage sections could not load. Click retry to refresh them.',
-      );
+  const load = useCallback(() => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const { signal } = controller;
+    if (loadedCountry.current !== country) {
+      loadedCountry.current = country;
+      setFeatured(null);
+      setTightFeatures([]);
+      setAnimeRail([]);
+      setGemsRail([]);
     }
-    setLoading(false);
-  };
+    setLoadError(null);
+    const showSection = <T,>(request: Promise<T>, show: (data: T) => void) => {
+      void request.then((data) => {
+        if (!signal.aborted) show(data);
+      }).catch(() => {
+        if (!signal.aborted) setLoadError('Some homepage sections could not load. Click retry to refresh them.');
+      });
+    };
+
+    showSection(api.search({ filter: { country, sort: 'weighted', perPage: 6 }, includeFacets: false }, { signal }), ({ meta, hits }) => {
+      setTotalIndexed(meta.totalHits);
+      setFeatured(hits.find((hit) => hit.uid === 1001) ?? hits[0] ?? null);
+    });
+    const loadRail = (dsl: string, show: (hits: TitleCardSummary[]) => void) => {
+      showSection(api.searchCards(dsl, country, signal), ({ hits }) => show(hits));
+    };
+    loadRail('kind:movie max:100', setTightFeatures);
+    loadRail('kind:anime', setAnimeRail);
+    loadRail('gem:true votes>=10000', setGemsRail);
+    showSection(api.getSavedFilters(signal), ({ savedFilters }) => setShelves(savedFilters));
+  }, [country]);
 
   useEffect(() => {
-    void load();
-  }, [country]);
+    load();
+    return () => loadController.current?.abort();
+  }, [load]);
 
   useEffect(() => {
     if (!compareIds.length) {
       setCompareTitles([]);
       return;
     }
-    Promise.all(compareIds.map((id) => api.getTitle(id, country).catch(() => null))).then((items) => {
-      setCompareTitles(items.filter(Boolean) as TitleSummary[]);
+    const controller = new AbortController();
+    setCompareTitles([]);
+    Promise.all(compareIds.map((id) => api.getTitle(id, country, controller.signal).catch(() => null))).then((items) => {
+      if (!controller.signal.aborted) setCompareTitles(items.filter((item) => item !== null));
     });
+    return () => controller.abort();
   }, [compareIds, country]);
 
   const handleSurprise = async () => {
@@ -125,7 +128,7 @@ export const DiscoverPage: React.FC = () => {
 
   return (
     <div className="space-y-9">
-      {loadError && !loading && (
+      {loadError && (
         <div
           role="alert"
           className="panel flex flex-wrap items-center justify-between gap-3 border-[var(--error-border)] bg-[var(--error-soft)] px-4 py-3 text-xs text-[var(--error)]"

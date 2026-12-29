@@ -1,4 +1,5 @@
 import type { Client } from '@libsql/client';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import {
   CountryCodeSchema,
   DEFAULT_THEME_PREFS,
@@ -7,9 +8,35 @@ import {
 } from '@watchindex/shared';
 import type { Env } from './env.js';
 
-function slugIdFromEmail(email: string): string {
-  const local = email.split('@')[0] ?? 'member';
-  return `u_${local.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'member'}`;
+const accessKeySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+
+async function verifiedAccessEmail(assertion: string, env: Env): Promise<string> {
+  const teamDomain = env.CF_ACCESS_TEAM_DOMAIN?.trim().toLowerCase();
+  const audience = env.CF_ACCESS_AUD?.trim();
+  if (!teamDomain || !/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(teamDomain) || !audience) {
+    throw new Error('UNAUTHENTICATED');
+  }
+
+  const issuer = `https://${teamDomain}`;
+  let keys = accessKeySets.get(issuer);
+  if (!keys) {
+    keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', issuer));
+    accessKeySets.set(issuer, keys);
+  }
+  try {
+    const { payload } = await jwtVerify(assertion, keys, {
+      issuer,
+      audience,
+      algorithms: ['RS256'],
+      requiredClaims: ['exp', 'email'],
+    });
+    if (typeof payload.email === 'string' && payload.email.trim()) {
+      return payload.email.trim().toLowerCase();
+    }
+  } catch {
+    throw new Error('UNAUTHENTICATED');
+  }
+  throw new Error('UNAUTHENTICATED');
 }
 
 function defaultNameFromEmail(email: string): string {
@@ -58,7 +85,7 @@ export function rowToUserProfile(row: Record<string, unknown>): UserProfile {
 
 /**
  * Resolves the individual user strictly:
- * 1) Cloudflare Zero Trust Access header (`cf-access-authenticated-user-email`) when enabled
+ * 1) A verified Cloudflare Zero Trust Access assertion
  * 2) Localhost dev override (`x-dev-user-email` / `DEV_USER_EMAIL`) strictly on localhost
  * 3) Shared URL mode (`PUBLIC_SHARED_MODE = "true"`): isolated per-browser profile with `member` role.
  */
@@ -68,7 +95,8 @@ export async function resolveUser(
   requestUrl: string,
   env: Env,
 ): Promise<UserProfile> {
-  const accessEmail = headers.get('cf-access-authenticated-user-email')?.trim().toLowerCase();
+  const assertion = headers.get('cf-access-jwt-assertion')?.trim();
+  const accessEmail = assertion ? await verifiedAccessEmail(assertion, env) : undefined;
   const host = new URL(requestUrl).hostname;
   const isLocal = host === 'localhost' || host === '127.0.0.1';
   const devOverride = isLocal ? headers.get('x-dev-user-email')?.trim().toLowerCase() : undefined;
@@ -89,7 +117,7 @@ export async function resolveUser(
   }
 
   const existing = await db.execute({
-    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE LOWER(email) = ? LIMIT 1`,
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`,
     args: [email],
   });
 
@@ -97,7 +125,7 @@ export async function resolveUser(
     return rowToUserProfile(existing.rows[0] as unknown as Record<string, unknown>);
   }
 
-  const userId = slugIdFromEmail(email);
+  const userId = `u_${crypto.randomUUID()}`;
   const displayName = isSharedGuest ? 'Personal' : defaultNameFromEmail(email);
   const role = isSharedGuest ? 'member' : isAdminEmail(email, env) ? 'admin' : 'member';
   const defaultCountry = CountryCodeSchema.safeParse(env.DEFAULT_COUNTRY ?? 'IN').success
@@ -105,11 +133,12 @@ export async function resolveUser(
     : 'IN';
 
   await db.execute({
-    sql: `INSERT OR IGNORE INTO users (
+    sql: `INSERT INTO users (
             user_id, email, display_name, role, default_country,
             theme_mode, color_palette, archival_plates_only,
             theme_accent, theme_page, theme_adaptive, theme_strength, theme_image_color
-          ) VALUES (?, ?, ?, ?, ?, 'light', 'catalog-blue', 0, ?, ?, 0, ?, '')`,
+          ) VALUES (?, ?, ?, ?, ?, 'light', 'catalog-blue', 0, ?, ?, 0, ?, '')
+          ON CONFLICT(email) DO NOTHING`,
     args: [
       userId,
       email,
@@ -123,7 +152,7 @@ export async function resolveUser(
   });
 
   const created = await db.execute({
-    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE LOWER(email) = ? LIMIT 1`,
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`,
     args: [email],
   });
   return rowToUserProfile(created.rows[0] as unknown as Record<string, unknown>);

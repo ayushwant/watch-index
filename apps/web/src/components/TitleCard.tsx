@@ -1,13 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, Check, Scale, Sparkles } from 'lucide-react';
-import { formatRuntimeLabel, type TitleSummary } from '@watchindex/shared';
+import { formatRuntimeLabel, type TitleCardSummary } from '@watchindex/shared';
 import { PosterArt } from './PosterArt';
 import { useApp } from '../theme';
 import { api } from '../lib/api';
 
 interface TitleCardProps {
-  title: TitleSummary;
+  title: TitleCardSummary;
   variant?: 'poster' | 'compact';
   onUpdated?: () => void;
 }

@@ -48,7 +48,7 @@ systemRoutes.get('/sources/status', async (c) => {
     note: String(r.note ?? ''),
   }));
 
-  c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+  c.header('Cache-Control', 'private, max-age=120, stale-while-revalidate=600');
   return c.json({
     snapshotVersion: c.env?.SNAPSHOT_VERSION ?? '2026.12.27-seed',
     totalTitles: Number(countRes.rows[0]?.total ?? 0),

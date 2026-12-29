@@ -20,13 +20,14 @@ export async function hydrateTitleSummaries(
   baseRows: Array<Record<string, unknown>>,
   country: CountryCode,
   userId: string,
+  options?: { cardsOnly?: boolean },
 ): Promise<TitleSummary[]> {
   if (!baseRows.length) return [];
   const uids = baseRows.map((r) => Number(r.uid));
   const ph = uids.map(() => '?').join(', ');
   const uidArgs: InValue[] = uids;
 
-  const [certsRes, provRes, credRes, compRes, awardsRes, statesRes] = await db.batch(
+  const [certsRes, provRes, credRes, compRes, statesRes, awardsRes] = await db.batch(
     [
       {
         sql: `SELECT uid, cert FROM title_certs WHERE country = ? AND uid IN (${ph})`,
@@ -49,15 +50,15 @@ export async function hydrateTitleSummaries(
         args: uidArgs,
       },
       {
-        sql: `SELECT DISTINCT uid, body, result FROM title_awards WHERE uid IN (${ph})`,
-        args: uidArgs,
-      },
-      {
-        sql: `SELECT uid, status, rating, is_favorite, progress_ep, note, updated_at
+        sql: `SELECT ${options?.cardsOnly ? 'uid, status' : 'uid, status, rating, is_favorite, progress_ep, note, updated_at'}
               FROM user_title_state
               WHERE user_id = ? AND uid IN (${ph})`,
         args: [userId, ...uidArgs],
       },
+      ...(options?.cardsOnly ? [] : [{
+        sql: `SELECT DISTINCT uid, body, result FROM title_awards WHERE uid IN (${ph})`,
+        args: uidArgs,
+      }]),
     ],
     'read',
   );
@@ -95,7 +96,7 @@ export async function hydrateTitleSummaries(
   }
 
   const awardMap = new Map<number, string[]>();
-  for (const r of awardsRes.rows) {
+  for (const r of awardsRes?.rows ?? []) {
     const uid = Number(r.uid);
     const list = awardMap.get(uid) ?? [];
     const tag = `${String(r.body)} ${String(r.result) === 'winner' ? '★' : 'Nom'}`;

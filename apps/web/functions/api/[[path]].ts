@@ -10,8 +10,7 @@ const FORWARDED_HEADERS = [
   'accept',
   'content-type',
   'x-guest-profile-id',
-  'x-dev-user-email',
-  'cf-access-authenticated-user-email',
+  'cf-access-jwt-assertion',
 ];
 
 /**
@@ -37,8 +36,13 @@ export async function onRequest(context: PagesFunctionContext): Promise<Response
       method: request.method,
       headers,
       body: hasBody ? request.body : undefined,
+      redirect: 'manual',
     });
 
+    if (upstreamRes.status >= 300 && upstreamRes.status < 400 && upstreamRes.status !== 304) {
+      void upstreamRes.body?.cancel().catch(() => {});
+      return Response.json({ error: 'Unexpected redirect from the catalog API.' }, { status: 502 });
+    }
     const outHeaders = new Headers();
     for (const h of ['content-type', 'cache-control', 'etag', 'vary']) {
       const val = upstreamRes.headers.get(h);
@@ -50,11 +54,7 @@ export async function onRequest(context: PagesFunctionContext): Promise<Response
       statusText: upstreamRes.statusText,
       headers: outHeaders,
     });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Upstream API unreachable';
-    return new Response(JSON.stringify({ error: `API proxy error: ${message}` }), {
-      status: 502,
-      headers: { 'content-type': 'application/json; charset=utf-8' },
-    });
+  } catch {
+    return Response.json({ error: 'Could not reach the catalog API.' }, { status: 502 });
   }
 }

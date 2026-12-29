@@ -191,7 +191,7 @@ titleRoutes.get('/people', async (c) => {
     });
   }
 
-  c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+  c.header('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
   return c.json({
     people: res.rows.map((r) => ({
       personId: Number(r.person_id),
@@ -284,7 +284,7 @@ titleRoutes.get('/franchises', async (c) => {
      ORDER BY title_count DESC, avg_rating DESC`,
   );
 
-  c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+  c.header('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
   return c.json({
     franchises: res.rows.map((r) => ({
       collectionId: Number(r.collection_id),

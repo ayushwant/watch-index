@@ -181,8 +181,9 @@ export const ExplorerPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void executeSearch(filter);
+    const timer = window.setTimeout(() => void executeSearch(filter), 150);
     return () => {
+      window.clearTimeout(timer);
       searchAbortRef.current?.abort();
     };
   }, [filter, executeSearch]);

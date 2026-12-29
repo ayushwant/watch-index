@@ -219,6 +219,14 @@ export interface TitleSummary {
   me: UserTitleState;
 }
 
+export type TitleCardSummary = Pick<TitleSummary,
+  | 'uid' | 'kind' | 'categoryTags' | 'isAdult' | 'title' | 'originalTitle'
+  | 'releaseYear' | 'runtimeMin' | 'episodeCount' | 'totalBingeMin' | 'imdbRating'
+  | 'imdbVotes' | 'hiddenGemScore' | 'originalLanguage' | 'cert' | 'genres'
+  | 'leadCredits' | 'studios' | 'providers' | 'isBw' | 'posterPath' | 'backdropPath'
+  | 'anilistCoverUrl'
+> & { me: Pick<UserTitleState, 'status'> };
+
 export interface AnimeCour {
   title: string;
   format: string;
