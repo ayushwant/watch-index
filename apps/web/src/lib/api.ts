@@ -11,9 +11,8 @@ import type {
   WatchStatus,
 } from '@watchindex/shared';
 
-const rawApiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
-// Uses same-origin /api/v1 in both local dev (Vite proxy) and production (Cloudflare Pages Functions proxy)
-// to avoid CORS preflights and *.workers.dev ISP blocks.
+const rawApiBase = import.meta.env.DEV ? import.meta.env.VITE_API_BASE?.trim() : undefined;
+// Production always uses the Pages proxy. Vite can override its default proxy during development.
 const API_BASE = rawApiBase ? rawApiBase.replace(/\/$/, '') : '/api/v1';
 const REQUEST_TIMEOUT_MS = 15000;
 const RETRYABLE_STATUSES = new Set([502, 503, 504]);
