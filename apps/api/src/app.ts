@@ -17,7 +17,7 @@ export function createApp(options?: { db?: Client; resolveDb?: (env: Env) => Cli
     cors({
       origin: (origin) => origin || '*',
       allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'X-Dev-User-Email', 'X-Guest-Profile-Id', 'Cf-Access-Authenticated-User-Email'],
+      allowHeaders: ['Content-Type', 'X-Dev-User-Email', 'X-Guest-Profile-Id'],
       maxAge: 86400,
     }),
   );

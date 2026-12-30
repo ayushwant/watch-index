@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Bookmark, Dice5, Play, Scale, Search, Sparkles } from 'lucide-react';
-import { formatRuntimeLabel, type TitleSummary } from '@watchindex/shared';
+import { formatRuntimeLabel, type TitleCardSummary, type TitleSummary } from '@watchindex/shared';
 import { api, type SavedShelf } from '../lib/api';
 import { useApp } from '../theme';
 import { PosterArt } from '../components/PosterArt';
@@ -23,58 +23,78 @@ export const DiscoverPage: React.FC = () => {
 
   const [queryInput, setQueryInput] = useState('');
   const [featured, setFeatured] = useState<TitleSummary | null>(null);
-  const [tightFeatures, setTightFeatures] = useState<TitleSummary[]>([]);
-  const [animeRail, setAnimeRail] = useState<TitleSummary[]>([]);
-  const [gemsRail, setGemsRail] = useState<TitleSummary[]>([]);
+  const [tightFeatures, setTightFeatures] = useState<TitleCardSummary[]>([]);
+  const [animeRail, setAnimeRail] = useState<TitleCardSummary[]>([]);
+  const [gemsRail, setGemsRail] = useState<TitleCardSummary[]>([]);
   const [compareTitles, setCompareTitles] = useState<TitleSummary[]>([]);
   const [shelves, setShelves] = useState<SavedShelf[]>([]);
   const [totalIndexed, setTotalIndexed] = useState(0);
   const [managingShelves, setManagingShelves] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [renamingShelf, setRenamingShelf] = useState<SavedShelf | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadController = useRef<AbortController | null>(null);
+  const loadedCountry = useRef(country);
 
   const loadShelves = async () => {
     try {
       const shelfRes = await api.getSavedFilters();
       setShelves(shelfRes.savedFilters);
     } catch {
-      // ignore if offline
+      // ignore transient error on background shelf refresh
     }
   };
 
-  const load = async () => {
-    try {
-      const [topRes, tightRes, animeRes, gemRes, shelfRes] = await Promise.all([
-        api.search({ filter: { country, sort: 'weighted', perPage: 6 } }),
-        api.search({ dsl: 'kind:movie max:100', filter: { country, sort: 'weighted', perPage: 10 } }),
-        api.search({ dsl: 'kind:anime', filter: { country, sort: 'weighted', perPage: 10 } }),
-        api.search({ dsl: 'gem:true votes>=10000', filter: { country, sort: 'weighted', perPage: 10 } }),
-        api.getSavedFilters(),
-      ]);
-      setTotalIndexed(topRes.meta.totalHits);
-      const heroPick = topRes.hits.find((h) => h.uid === 1001) ?? topRes.hits[0] ?? null;
-      setFeatured(heroPick);
-      setTightFeatures(tightRes.hits);
-      setAnimeRail(animeRes.hits);
-      setGemsRail(gemRes.hits);
-      setShelves(shelfRes.savedFilters);
-    } catch {
-      // handled silently
+  const load = useCallback(() => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const { signal } = controller;
+    if (loadedCountry.current !== country) {
+      loadedCountry.current = country;
+      setFeatured(null);
+      setTightFeatures([]);
+      setAnimeRail([]);
+      setGemsRail([]);
     }
-  };
+    setLoadError(null);
+    const showSection = <T,>(request: Promise<T>, show: (data: T) => void) => {
+      void request.then((data) => {
+        if (!signal.aborted) show(data);
+      }).catch(() => {
+        if (!signal.aborted) setLoadError('Some homepage sections could not load. Click retry to refresh them.');
+      });
+    };
+
+    showSection(api.search({ filter: { country, sort: 'weighted', perPage: 6 }, includeFacets: false }, { signal }), ({ meta, hits }) => {
+      setTotalIndexed(meta.totalHits);
+      setFeatured(hits.find((hit) => hit.uid === 1001) ?? hits[0] ?? null);
+    });
+    const loadRail = (dsl: string, show: (hits: TitleCardSummary[]) => void) => {
+      showSection(api.searchCards(dsl, country, signal), ({ hits }) => show(hits));
+    };
+    loadRail('kind:movie max:100', setTightFeatures);
+    loadRail('kind:anime', setAnimeRail);
+    loadRail('gem:true votes>=10000', setGemsRail);
+    showSection(api.getSavedFilters(signal), ({ savedFilters }) => setShelves(savedFilters));
+  }, [country]);
 
   useEffect(() => {
-    void load();
-  }, [country]);
+    load();
+    return () => loadController.current?.abort();
+  }, [load]);
 
   useEffect(() => {
     if (!compareIds.length) {
       setCompareTitles([]);
       return;
     }
-    Promise.all(compareIds.map((id) => api.getTitle(id, country).catch(() => null))).then((items) => {
-      setCompareTitles(items.filter(Boolean) as TitleSummary[]);
+    const controller = new AbortController();
+    setCompareTitles([]);
+    Promise.all(compareIds.map((id) => api.getTitle(id, country, controller.signal).catch(() => null))).then((items) => {
+      if (!controller.signal.aborted) setCompareTitles(items.filter((item) => item !== null));
     });
+    return () => controller.abort();
   }, [compareIds, country]);
 
   const handleSurprise = async () => {
@@ -108,6 +128,18 @@ export const DiscoverPage: React.FC = () => {
 
   return (
     <div className="space-y-9">
+      {loadError && (
+        <div
+          role="alert"
+          className="panel flex flex-wrap items-center justify-between gap-3 border-[var(--error-border)] bg-[var(--error-soft)] px-4 py-3 text-xs text-[var(--error)]"
+        >
+          <span className="font-medium">{loadError}</span>
+          <button type="button" onClick={() => void load()} className="btn-ghost px-3 py-1.5 text-xs font-semibold text-[var(--on-surface)]">
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* 7:5 Catalog Hero */}
       <section className="grid grid-cols-1 gap-6 border-b border-[var(--outline-variant)] pb-8 lg:grid-cols-12">
         <div className="surface-backing flex flex-col justify-between lg:col-span-7">

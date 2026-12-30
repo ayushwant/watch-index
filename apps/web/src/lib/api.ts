@@ -4,22 +4,18 @@ import type {
   SearchResponse,
   SourceHealth,
   ThemePrefs,
+  TitleCardSummary,
   TitleDetail,
   TitleSummary,
   UserProfile,
   WatchStatus,
 } from '@watchindex/shared';
 
-const PROD_DEFAULT_API = 'https://watchindex-api.watchindex-api.workers.dev/api/v1';
-const isBrowserLocal =
-  typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-const rawApiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
-const API_BASE = rawApiBase
-  ? rawApiBase.replace(/\/$/, '')
-  : isBrowserLocal
-    ? '/api/v1'
-    : PROD_DEFAULT_API;
+const rawApiBase = import.meta.env.DEV ? import.meta.env.VITE_API_BASE?.trim() : undefined;
+// Production always uses the Pages proxy. Vite can override its default proxy during development.
+const API_BASE = rawApiBase ? rawApiBase.replace(/\/$/, '') : '/api/v1';
+const REQUEST_TIMEOUT_MS = 15000;
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
 
 function getOrCreateGuestProfileId(): string | null {
   try {
@@ -34,7 +30,30 @@ function getOrCreateGuestProfileId(): string | null {
   }
 }
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+function mergeAbortSignals(external?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(
+    () => controller.abort(new DOMException('Request timed out', 'TimeoutError')),
+    REQUEST_TIMEOUT_MS,
+  );
+  const onExternalAbort = () => controller.abort(external?.reason);
+  if (external) {
+    if (external.aborted) {
+      controller.abort(external.reason);
+    } else {
+      external.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      globalThis.clearTimeout(timer);
+      external?.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit, opts?: { retry?: boolean }): Promise<T> {
   const headers = new Headers(init?.headers ?? {});
   if (init?.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -46,12 +65,42 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     const guestId = getOrCreateGuestProfileId();
     if (guestId) headers.set('X-Guest-Profile-Id', guestId);
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as { error?: string }).error || `Request failed (${res.status})`);
+
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const canRetry = opts?.retry ?? (method === 'GET' || method === 'HEAD');
+  const maxAttempts = canRetry ? 2 : 1;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    init?.signal?.throwIfAborted();
+    const { signal, cleanup } = mergeAbortSignals(init?.signal ?? undefined);
+    try {
+      const res = await fetch(`${API_BASE}${path}`, { ...init, headers, signal });
+      if (!res.ok) {
+        if (attempt < maxAttempts && RETRYABLE_STATUSES.has(res.status) && !init?.signal?.aborted) {
+          void res.body?.cancel().catch(() => {});
+          await new Promise((r) => globalThis.setTimeout(r, 350));
+          continue;
+        }
+        const body = await res.json().catch(() => ({}));
+        signal.throwIfAborted();
+        throw new Error((body as { error?: string }).error || `Request failed (${res.status})`);
+      }
+      return (await res.json()) as T;
+    } catch (err) {
+      const isCallerAbort = Boolean(init?.signal?.aborted);
+      if (isCallerAbort) throw err;
+      const timedOut = signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError';
+      const isTransient = timedOut || err instanceof TypeError;
+      if (attempt < maxAttempts && isTransient) {
+        await new Promise((r) => globalThis.setTimeout(r, 350));
+        continue;
+      }
+      throw timedOut ? signal.reason : err;
+    } finally {
+      cleanup();
+    }
   }
-  return res.json() as Promise<T>;
+  throw new Error('Request failed');
 }
 
 export interface MeResponse {
@@ -140,17 +189,34 @@ export const api = {
     themePrefs?: Partial<ThemePrefs>;
   }) => apiFetch<{ profile: UserProfile }>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
 
-  search: (payload: { filter?: Partial<FilterAST>; dsl?: string }) =>
-    apiFetch<SearchResponse>('/search', { method: 'POST', body: JSON.stringify(payload) }),
+  search: (
+    payload: { filter?: Partial<FilterAST>; dsl?: string; includeFacets?: boolean; facetKeys?: string[] },
+    options?: { signal?: AbortSignal },
+  ) =>
+    apiFetch<SearchResponse>(
+      '/search',
+      { method: 'POST', body: JSON.stringify(payload), signal: options?.signal },
+      { retry: true },
+    ),
+  searchCards: (dsl: string, country: CountryCode, signal: AbortSignal) =>
+    apiFetch<{ hits: TitleCardSummary[] }>('/search', {
+      method: 'POST',
+      body: JSON.stringify({ dsl, filter: { country, sort: 'weighted', perPage: 10 }, view: 'cards' }),
+      signal,
+    }, { retry: true }),
   random: (filter: Partial<FilterAST>) =>
-    apiFetch<{ hit: TitleSummary | null }>('/random', { method: 'POST', body: JSON.stringify({ filter }) }),
+    apiFetch<{ hit: TitleSummary | null }>(
+      '/random',
+      { method: 'POST', body: JSON.stringify({ filter }) },
+      { retry: true },
+    ),
   suggest: (field: string, q: string) =>
     apiFetch<{ suggestions: Array<{ value: string; count: number }> }>(
       `/facets/${encodeURIComponent(field)}/suggest?q=${encodeURIComponent(q)}`,
     ),
 
-  getTitle: (uid: number, country: CountryCode) =>
-    apiFetch<TitleDetail>(`/titles/${uid}?country=${encodeURIComponent(country)}`),
+  getTitle: (uid: number, country: CountryCode, signal?: AbortSignal) =>
+    apiFetch<TitleDetail>(`/titles/${uid}?country=${encodeURIComponent(country)}`, { signal }),
   patchTitleState: (
     uid: number,
     patch: {
@@ -186,7 +252,7 @@ export const api = {
   deleteList: (listId: string) =>
     apiFetch<{ ok: boolean }>(`/lists/${encodeURIComponent(listId)}`, { method: 'DELETE' }),
 
-  getSavedFilters: () => apiFetch<{ savedFilters: SavedShelf[] }>('/saved-filters'),
+  getSavedFilters: (signal?: AbortSignal) => apiFetch<{ savedFilters: SavedShelf[] }>('/saved-filters', { signal }),
   getSavedFilter: (id: string) =>
     apiFetch<{ savedFilter: SavedShelf }>(`/saved-filters/${encodeURIComponent(id)}`),
   createSavedFilter: (payload: { name: string; description?: string; queryAst: FilterAST; isPinned?: boolean }) =>

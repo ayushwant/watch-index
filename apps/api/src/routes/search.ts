@@ -1,10 +1,19 @@
 import { Hono } from 'hono';
-import { FilterASTSchema, parseDsl, type FacetBucket, type SearchResponse } from '@watchindex/shared';
+import { FilterASTSchema, parseDsl, type FacetBucket, type SearchResponse, type TitleCardSummary } from '@watchindex/shared';
 import type { AppVariables, Env } from '../env.js';
 import { buildFilterQuery } from '../sql-builder.js';
 import { hydrateTitleSummaries } from '../hydration.js';
 
 export const searchRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+
+const CARD_COLUMNS = `t.uid, t.kind, t.category_tags_json, t.is_adult, t.title, t.original_title,
+  t.release_year, t.runtime_min, t.episode_count, t.total_binge_min, t.imdb_rating, t.imdb_votes,
+  t.hidden_gem_score, t.original_language, t.genres_json, t.is_bw, t.poster_path,
+  t.backdrop_path, t.anilist_cover_url`;
+const SUMMARY_COLUMNS = `${CARD_COLUMNS}, t.imdb_id, t.tmdb_id, t.anilist_id, t.mal_id, t.status,
+  t.release_date, t.end_year, t.season_count, t.tmdb_score, t.anilist_score, t.anilist_favourites,
+  t.mal_score, t.rt_score, t.metacritic_score, t.weighted_score, t.pacing_score, t.tone_score,
+  t.origin_countries_json, t.subgenres_json, t.collection_id, t.collection_name`;
 
 searchRoutes.post('/search', async (c) => {
   const started = Date.now();
@@ -13,6 +22,10 @@ searchRoutes.post('/search', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
   const rawDsl = typeof body.dsl === 'string' ? body.dsl : null;
+  const includeFacets = body.includeFacets !== false;
+  const rawFacetKeys = Array.isArray(body.facetKeys)
+    ? body.facetKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0).map((k) => k.trim())
+    : null;
   const rawFilter = typeof body.filter === 'object' && body.filter !== null ? (body.filter as Record<string, unknown>) : {};
   const baseAst = FilterASTSchema.safeParse({
     ...rawFilter,
@@ -24,22 +37,72 @@ searchRoutes.post('/search', async (c) => {
   const ast = rawDsl !== null ? parseDsl(rawDsl, baseAst.data) : baseAst.data;
 
   const built = buildFilterQuery(ast, user.userId);
+  const cardsOnly = body.view === 'cards';
+  const hitQuery = {
+    sql: `SELECT ${cardsOnly ? CARD_COLUMNS : SUMMARY_COLUMNS} FROM titles t ${built.whereSql}
+          ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
+    args: [...built.args, ...built.orderArgs, built.limit, built.offset],
+  };
 
-  const queries = [
+  if (cardsOnly) {
+    const { rows } = await db.execute(hitQuery);
+    const hits = await hydrateTitleSummaries(db, rows as unknown as Array<Record<string, unknown>>, ast.country, user.userId, { cardsOnly: true });
+    return c.json({
+      hits: hits.map((hit): TitleCardSummary => ({
+        uid: hit.uid,
+        kind: hit.kind,
+        categoryTags: hit.categoryTags,
+        isAdult: hit.isAdult,
+        title: hit.title,
+        originalTitle: hit.originalTitle,
+        releaseYear: hit.releaseYear,
+        runtimeMin: hit.runtimeMin,
+        episodeCount: hit.episodeCount,
+        totalBingeMin: hit.totalBingeMin,
+        imdbRating: hit.imdbRating,
+        imdbVotes: hit.imdbVotes,
+        hiddenGemScore: hit.hiddenGemScore,
+        originalLanguage: hit.originalLanguage,
+        cert: hit.cert,
+        genres: hit.genres,
+        leadCredits: hit.leadCredits,
+        studios: hit.studios,
+        providers: hit.providers,
+        isBw: hit.isBw,
+        posterPath: hit.posterPath,
+        backdropPath: hit.backdropPath,
+        anilistCoverUrl: hit.anilistCoverUrl,
+        me: { status: hit.me.status },
+      })),
+    });
+  }
+
+  const queries: Array<{ sql: string; args: typeof built.args }> = [
     {
       sql: `SELECT COUNT(*) AS total FROM titles t ${built.whereSql}`,
       args: built.args,
     },
-    {
-      sql: `SELECT t.* FROM titles t ${built.whereSql} ORDER BY ${built.orderBySql} LIMIT ? OFFSET ?`,
-      args: [...built.args, ...built.orderArgs, built.limit, built.offset],
-    },
-    {
-      sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
-      args: [ast.includeAdult ? 1 : 0],
-    },
+    hitQuery,
   ];
+  let facetIdx = -1;
+  if (includeFacets) {
+    facetIdx = queries.length;
+    if (rawFacetKeys && rawFacetKeys.length > 0) {
+      const ph = rawFacetKeys.map(() => '?').join(', ');
+      queries.push({
+        sql: `SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? AND facet_key IN (${ph}) ORDER BY total DESC, value ASC`,
+        args: [ast.includeAdult ? 1 : 0, ...rawFacetKeys],
+      });
+    } else {
+      queries.push({
+        sql: 'SELECT facet_key, value, total FROM facet_counts WHERE include_adult = ? ORDER BY total DESC, value ASC',
+        args: [ast.includeAdult ? 1 : 0],
+      });
+    }
+  }
+  let exactIdx = -1;
   if (built.hasOrLogic) {
+    exactIdx = queries.length;
     queries.push({
       sql: `SELECT COUNT(*) AS exact FROM titles t ${built.exactWhereSql}`,
       args: built.exactArgs,
@@ -47,7 +110,10 @@ searchRoutes.post('/search', async (c) => {
   }
 
   const batchRes = await db.batch(queries, 'read');
-  const [countRes, rowsRes, facetsRes, exactRes] = batchRes;
+  const countRes = batchRes[0];
+  const rowsRes = batchRes[1];
+  const facetsRes = facetIdx >= 0 ? batchRes[facetIdx] : null;
+  const exactRes = exactIdx >= 0 ? batchRes[exactIdx] : null;
 
   const hits = await hydrateTitleSummaries(
     db,
@@ -57,11 +123,13 @@ searchRoutes.post('/search', async (c) => {
   );
 
   const facets: Record<string, FacetBucket[]> = {};
-  for (const row of facetsRes.rows) {
-    const key = String(row.facet_key);
-    const list = facets[key] ?? [];
-    list.push({ value: String(row.value), count: Number(row.total) });
-    facets[key] = list;
+  if (facetsRes) {
+    for (const row of facetsRes.rows) {
+      const key = String(row.facet_key);
+      const list = facets[key] ?? [];
+      list.push({ value: String(row.value), count: Number(row.total) });
+      facets[key] = list;
+    }
   }
 
   const totalHits = Number(countRes.rows[0]?.total ?? 0);

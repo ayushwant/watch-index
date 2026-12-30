@@ -10,6 +10,8 @@ export interface Env {
   DEFAULT_COUNTRY?: string;
   PUBLIC_SHARED_MODE?: string;
   DEV_USER_EMAIL?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
   SNAPSHOT_VERSION?: string;
 }
 

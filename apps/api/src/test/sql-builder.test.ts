@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createClient } from '@libsql/client';
-import { parseDsl, type SearchResponse, type TitleDetail, type UserProfile } from '@watchindex/shared';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { parseDsl, type SearchResponse, type TitleCardSummary, type TitleDetail, type UserProfile } from '@watchindex/shared';
 import { buildFilterQuery } from '../sql-builder.js';
 import { createApp } from '../app.js';
 import { runSchemaAndSeed } from '../seed.js';
@@ -87,6 +88,35 @@ test('buildFilterQuery supports user-selected OR across sections and within filt
   assert.ok(scoreBuilt.whereSql.includes('t.metacritic_score >= ?'));
   assert.ok(scoreBuilt.whereSql.includes('t.anilist_score >= ?'));
   assert.ok(scoreBuilt.whereSql.includes('t.mal_score >= ?'));
+
+  // 3. Slim search payloads: includeFacets=false & facetKeys=['kind']
+  const noFacetRes = (await (
+    await app.request(
+      `${base}/search`,
+      { method: 'POST', headers, body: JSON.stringify({ filter: { perPage: 2 }, includeFacets: false }) },
+      env,
+    )
+  ).json()) as SearchResponse;
+  assert.deepEqual(noFacetRes.facets, {});
+
+  const kindFacetRes = (await (
+    await app.request(
+      `${base}/search`,
+      { method: 'POST', headers, body: JSON.stringify({ filter: { perPage: 2 }, facetKeys: ['kind'] }) },
+      env,
+    )
+  ).json()) as SearchResponse;
+  assert.deepEqual(Object.keys(kindFacetRes.facets), ['kind']);
+
+  const cards = await (await app.request(
+    `${base}/search`,
+    { method: 'POST', headers, body: JSON.stringify({ filter: { perPage: 2 }, view: 'cards' }) },
+    env,
+  )).json() as { hits: Array<TitleCardSummary & { awards?: unknown }> };
+  assert.deepEqual(Object.keys(cards), ['hits']);
+  assert.deepEqual(cards.hits.map((hit) => hit.uid), noFacetRes.hits.map((hit) => hit.uid));
+  assert.deepEqual(Object.keys(cards.hits[0].me), ['status']);
+  assert.equal(cards.hits[0].awards, undefined);
 
   db.close();
 });
@@ -222,4 +252,43 @@ test('non-local auth enforces Access unless PUBLIC_SHARED_MODE is true, and bloc
   assert.ok(adData.hits.some((h) => h.uid === 1099 && h.isAdult));
 
   db.close();
+});
+
+test('signed Access identities preserve existing profiles and support matching email local parts', async (t) => {
+  const db = createClient({ url: ':memory:' });
+  t.after(() => db.close());
+  await runSchemaAndSeed(db);
+  const app = createApp({ db });
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = { ...await exportJWK(publicKey), kid: 'watchindex-test-key', alg: 'RS256' };
+  const team = 'watchindex-test.cloudflareaccess.com';
+  const issuer = `https://${team}`;
+  const audience = 'watchindex-test-app';
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    assert.equal(String(url), `${issuer}/cdn-cgi/access/certs`);
+    return Response.json({ keys: [jwk] });
+  });
+  const token = (email: string, aud = audience) => new SignJWT({ email })
+    .setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
+    .setIssuer(issuer)
+    .setAudience(aud)
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  const base = 'https://watchindex-api.example.workers.dev/api/v1/me';
+  const env = { CF_ACCESS_TEAM_DOMAIN: team, CF_ACCESS_AUD: audience };
+  const request = async (email: string, aud?: string) => app.request(base, {
+    headers: { 'cf-access-jwt-assertion': await token(email, aud) },
+  }, env);
+  const original = await request('maya@watchindex.local');
+  assert.equal(original.status, 200);
+  assert.equal(((await original.json()) as { profile: UserProfile }).profile.userId, 'u_maya');
+  const invited = await request('maya@example.test');
+  assert.equal(invited.status, 200);
+  const { profile } = await invited.json() as { profile: UserProfile };
+  assert.notEqual(profile.userId, 'u_maya');
+  assert.equal(((await (await request('maya@example.test')).json()) as { profile: UserProfile }).profile.userId, profile.userId);
+  assert.equal((await request('maya@example.test', 'another-app')).status, 401);
+  assert.equal((await app.request(base, {
+    headers: { 'cf-access-authenticated-user-email': 'maya@watchindex.local' },
+  }, env)).status, 401);
 });

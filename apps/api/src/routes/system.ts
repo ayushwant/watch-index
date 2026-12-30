@@ -20,11 +20,23 @@ systemRoutes.get('/health', async (c) => {
 
 systemRoutes.get('/sources/status', async (c) => {
   const db = c.get('db');
-  const [srcRes, runsRes, countRes] = await Promise.all([
-    db.execute('SELECT source, label, status, latency_ms, record_count, last_sync_at, note FROM source_health ORDER BY rowid ASC'),
-    db.execute('SELECT run_id, started_at, finished_at, trigger_type, status, rows_total, db_size_mb, notes FROM sync_runs ORDER BY run_id DESC LIMIT 12'),
-    db.execute('SELECT COUNT(*) AS total, SUM(CASE WHEN is_adult = 1 THEN 1 ELSE 0 END) AS adult_count FROM titles'),
-  ]);
+  const [srcRes, runsRes, countRes] = await db.batch(
+    [
+      {
+        sql: 'SELECT source, label, status, latency_ms, record_count, last_sync_at, note FROM source_health ORDER BY rowid ASC',
+        args: [],
+      },
+      {
+        sql: 'SELECT run_id, started_at, finished_at, trigger_type, status, rows_total, db_size_mb, notes FROM sync_runs ORDER BY run_id DESC LIMIT 12',
+        args: [],
+      },
+      {
+        sql: 'SELECT COUNT(*) AS total, SUM(CASE WHEN is_adult = 1 THEN 1 ELSE 0 END) AS adult_count FROM titles',
+        args: [],
+      },
+    ],
+    'read',
+  );
 
   const sources: SourceHealth[] = srcRes.rows.map((r) => ({
     source: String(r.source),
@@ -36,6 +48,7 @@ systemRoutes.get('/sources/status', async (c) => {
     note: String(r.note ?? ''),
   }));
 
+  c.header('Cache-Control', 'private, max-age=120, stale-while-revalidate=600');
   return c.json({
     snapshotVersion: c.env?.SNAPSHOT_VERSION ?? '2026.12.27-seed',
     totalTitles: Number(countRes.rows[0]?.total ?? 0),

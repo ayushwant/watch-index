@@ -32,40 +32,43 @@ titleRoutes.get('/titles/:uid', async (c) => {
 
   const [summary] = await hydrateTitleSummaries(db, [row], country, user.userId);
 
-  const [creditsRes, tagsRes, certsRes, provRes, awardsRes, locsRes, coursRes, relatedRes] = await Promise.all([
-    db.execute({
-      sql: `SELECT p.person_id, p.name, tc.role, tc.character_name, tc.billing_order
-            FROM title_credits tc
-            JOIN people p ON p.person_id = tc.person_id
-            WHERE tc.uid = ?
-            ORDER BY CASE tc.role WHEN 'director' THEN 1 WHEN 'creator' THEN 2 WHEN 'writer' THEN 3 WHEN 'composer' THEN 4 WHEN 'cinematographer' THEN 5 ELSE 6 END, tc.billing_order ASC`,
-      args: [uid],
-    }),
-    db.execute({
-      sql: `SELECT tg.label, tg.tag_type, tt.rank, tt.is_spoiler
-            FROM title_tags tt
-            JOIN tags tg ON tg.tag_id = tt.tag_id
-            WHERE tt.uid = ?
-            ORDER BY COALESCE(tt.rank, 0) DESC, tg.label ASC`,
-      args: [uid],
-    }),
-    db.execute({ sql: 'SELECT country, cert FROM title_certs WHERE uid = ?', args: [uid] }),
-    db.execute({ sql: 'SELECT country, provider_name, mode FROM title_providers WHERE uid = ? ORDER BY country, provider_name', args: [uid] }),
-    db.execute({ sql: 'SELECT body, category, year, result FROM title_awards WHERE uid = ? ORDER BY year DESC', args: [uid] }),
-    db.execute({ sql: 'SELECT loc_type, label FROM title_locations WHERE uid = ?', args: [uid] }),
-    db.execute({ sql: 'SELECT title, format, season, season_year, episodes, score, relation_order, episodes_json FROM anime_cours WHERE uid = ? ORDER BY relation_order ASC', args: [uid] }),
-    row.collection_id
-      ? db.execute({ sql: 'SELECT * FROM titles WHERE collection_id = ? AND uid != ? AND is_adult = 0 ORDER BY release_year ASC LIMIT 8', args: [Number(row.collection_id), uid] })
-      : db.execute({
-          sql: `SELECT DISTINCT t.* FROM titles t
-                WHERE t.uid != ? AND t.is_adult = 0 AND t.kind = ?
-                  AND (EXISTS (SELECT 1 FROM title_credits tc1 JOIN title_credits tc2 ON tc1.person_id = tc2.person_id
-                               WHERE tc1.uid = ? AND tc2.uid = t.uid AND tc1.role IN ('director','creator'))
-                       OR EXISTS (SELECT 1 FROM json_each(t.genres_json) j1 WHERE j1.value IN (SELECT value FROM json_each(?))))
-                ORDER BY COALESCE(t.weighted_score, t.imdb_rating, 0) DESC LIMIT 6`,
-          args: [uid, String(row.kind), uid, String(row.genres_json ?? '[]')],
-        }),
-  ]);
+  const [creditsRes, tagsRes, certsRes, provRes, awardsRes, locsRes, coursRes, relatedRes] = await db.batch(
+    [
+      {
+        sql: `SELECT p.person_id, p.name, tc.role, tc.character_name, tc.billing_order
+              FROM title_credits tc
+              JOIN people p ON p.person_id = tc.person_id
+              WHERE tc.uid = ?
+              ORDER BY CASE tc.role WHEN 'director' THEN 1 WHEN 'creator' THEN 2 WHEN 'writer' THEN 3 WHEN 'composer' THEN 4 WHEN 'cinematographer' THEN 5 ELSE 6 END, tc.billing_order ASC`,
+        args: [uid],
+      },
+      {
+        sql: `SELECT tg.label, tg.tag_type, tt.rank, tt.is_spoiler
+              FROM title_tags tt
+              JOIN tags tg ON tg.tag_id = tt.tag_id
+              WHERE tt.uid = ?
+              ORDER BY COALESCE(tt.rank, 0) DESC, tg.label ASC`,
+        args: [uid],
+      },
+      { sql: 'SELECT country, cert FROM title_certs WHERE uid = ?', args: [uid] },
+      { sql: 'SELECT country, provider_name, mode FROM title_providers WHERE uid = ? ORDER BY country, provider_name', args: [uid] },
+      { sql: 'SELECT body, category, year, result FROM title_awards WHERE uid = ? ORDER BY year DESC', args: [uid] },
+      { sql: 'SELECT loc_type, label FROM title_locations WHERE uid = ?', args: [uid] },
+      { sql: 'SELECT title, format, season, season_year, episodes, score, relation_order, episodes_json FROM anime_cours WHERE uid = ? ORDER BY relation_order ASC', args: [uid] },
+      row.collection_id
+        ? { sql: 'SELECT * FROM titles WHERE collection_id = ? AND uid != ? AND is_adult = 0 ORDER BY release_year ASC LIMIT 8', args: [Number(row.collection_id), uid] }
+        : {
+            sql: `SELECT DISTINCT t.* FROM titles t
+                  WHERE t.uid != ? AND t.is_adult = 0 AND t.kind = ?
+                    AND (EXISTS (SELECT 1 FROM title_credits tc1 JOIN title_credits tc2 ON tc1.person_id = tc2.person_id
+                                 WHERE tc1.uid = ? AND tc2.uid = t.uid AND tc1.role IN ('director','creator'))
+                         OR EXISTS (SELECT 1 FROM json_each(t.genres_json) j1 WHERE j1.value IN (SELECT value FROM json_each(?))))
+                  ORDER BY COALESCE(t.weighted_score, t.imdb_rating, 0) DESC LIMIT 6`,
+            args: [uid, String(row.kind), uid, String(row.genres_json ?? '[]')],
+          },
+    ],
+    'read',
+  );
 
   const allCerts: Record<string, string> = {};
   for (const r of certsRes.rows) allCerts[String(r.country)] = String(r.cert);
@@ -188,6 +191,7 @@ titleRoutes.get('/people', async (c) => {
     });
   }
 
+  c.header('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
   return c.json({
     people: res.rows.map((r) => ({
       personId: Number(r.person_id),
@@ -280,6 +284,7 @@ titleRoutes.get('/franchises', async (c) => {
      ORDER BY title_count DESC, avg_rating DESC`,
   );
 
+  c.header('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
   return c.json({
     franchises: res.rows.map((r) => ({
       collectionId: Number(r.collection_id),

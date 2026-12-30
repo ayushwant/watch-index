@@ -81,11 +81,12 @@ python3 -m unittest services/etl/test_etl.py
    - Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → Connect `ayushwant/watch-index`.
    - Build command: `npm run build -w @watchindex/shared && npm run build -w @watchindex/web`
    - Output directory: `apps/web/dist`
-   - Attach the Worker on route `/api/*` (or Pages Function proxy / Custom Domain route) so frontend and `/api/v1/*` share one origin.
-3. **Lock Down with Cloudflare Zero Trust Access (Free ≤ 50 Users):**
+   - Leave the Pages root directory at the repository root so it picks up `functions/api/[[path]].ts`. The function proxies `/api/*` to the Worker. Set `API_UPSTREAM` in the Pages environment when using a different Worker URL.
+3. **Optional invite-only mode with Cloudflare Zero Trust Access (Free ≤ 50 Users):**
    - Cloudflare Dashboard → **Zero Trust** → **Access** → **Applications** → **Add a self-hosted application** pointing to your Pages hostname.
    - Add an **Allow** policy with Email OTP for the household email addresses you invite (Step `1.6`).
-   - Cloudflare automatically injects `Cf-Access-Authenticated-User-Email`, which `apps/api/src/auth.ts` uses to isolate each member's saved theme, palette, watch status, ratings, and lists.
+   - Configure `CF_ACCESS_TEAM_DOMAIN` (the `*.cloudflareaccess.com` hostname) and `CF_ACCESS_AUD` (the Pages Access application's audience) on the API Worker. Pages forwards the Access assertion and the Worker verifies its signature, issuer, audience, and expiration.
+   - After verifying that an invited user can open the Pages site and load their profile, set `PUBLIC_SHARED_MODE` to `false` in `apps/api/wrangler.toml` and deploy. This requires a verified assertion on API routes that access catalog or profile data.
 
 ### Step 5 · Enable Weekly GitHub Actions Sync
 1. GitHub Repo → **Settings** → **Secrets and variables** → **Actions** → confirm these secrets exist:

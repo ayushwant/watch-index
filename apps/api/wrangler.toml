@@ -3,6 +3,12 @@ main = "src/index.ts"
 compatibility_date = "2025-03-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Cloudflare Workers Builds uses this block for branch previews.
+[previews]
+
+[build]
+command = "npm run build -w @watchindex/shared"
+
 [vars]
 DEFAULT_COUNTRY = "IN"
 PUBLIC_SHARED_MODE = "true"
@@ -14,3 +20,5 @@ SNAPSHOT_VERSION = "2026.12.27-seed"
 #   npx wrangler secret put TURSO_AUTH_TOKEN
 #   npx wrangler secret put ADMIN_EMAILS
 #   npx wrangler secret put GH_DISPATCH_TOKEN   (optional, for one-click sync)
+#   npx wrangler secret put CF_ACCESS_TEAM_DOMAIN   (for invite-only Access)
+#   npx wrangler secret put CF_ACCESS_AUD           (Pages Access application audience)
